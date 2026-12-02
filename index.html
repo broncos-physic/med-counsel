@@ -287,7 +287,7 @@
         </div>
       </div>
       <div class="header-actions">
-        <span class="model-pill" id="modelPill">gemini-2.5-flash · Google AI Studio</span>
+        <span class="model-pill" id="modelPill">gemini-3.5-flash-lite · Google AI Studio</span>
         <button class="icon-btn" id="settingsOpen" type="button" aria-label="Settings" title="Settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.9-1.1 1.9-1.4-.5a7.8 7.8 0 0 1-1.7 1l-.2 1.5h-2.2l-.3-1.5a7.8 7.8 0 0 1-1.8-1l-1.4.5-1.1-1.9 1.1-.9a7.4 7.4 0 0 1 0-2l-1.1-.9 1.1-1.9 1.4.5a7.8 7.8 0 0 1 1.8-1l.3-1.5h2.2l.2 1.5a7.8 7.8 0 0 1 1.7 1l1.4-.5 1.1 1.9-1.1.9a7.4 7.4 0 0 1 0 1.9Z" transform="translate(-1 -1) scale(1.08)"/>
@@ -375,12 +375,12 @@
       </div>
       <div class="setting">
         <label for="modelName">Model</label>
-        <input id="modelName" type="text" value="gemini-2.5-flash" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <div class="setting-hint">Default: gemini-2.5-flash. The default model's text use and Google Search grounding have a free tier, subject to Google's rate limits and terms. Changing the model may change availability or billing.</div>
+        <input id="modelName" type="text" value="gemini-3.5-flash-lite" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="setting-hint">Default: gemini-3.5-flash-lite. Model availability, free-tier access, rate limits, and billing are controlled by Google and may change.</div>
       </div>
       <div class="setting">
-        <label class="check-line"><input id="useGrounding" type="checkbox" checked> <span>Use Google Search grounding and show source links when available</span></label>
-        <div class="setting-hint">Helps the model check current drug information. Free-tier search limits apply; Google may return no citations for some answers.</div>
+        <label class="check-line"><input id="useGrounding" type="checkbox"> <span>Use Google Search grounding and show source links when available</span></label>
+        <div class="setting-hint">Optional. When enabled, Google Search grounding may provide current source links; availability and usage limits depend on Google's API terms.</div>
       </div>
       <div class="setting">
         <label for="systemPrompt">System prompt</label>
@@ -407,27 +407,25 @@
         grounding: "medc_google_grounding"
       };
 
-      const DEFAULT_MODEL = "gemini-2.5-flash";
+      const DEFAULT_MODEL = "gemini-3.5-flash-lite";
       const DEFAULT_PROMPT = `You are a careful US medication-information assistant helping a pharmacist prepare concise, patient-facing counseling. Identify the medication precisely before giving advice. Use the supplied Google Search results when available; prioritize FDA-approved prescribing information, DailyMed, MedlinePlus, and other authoritative US health sources. Do not make up facts or fill gaps with guesses.
 
-Return only one JSON object matching the requested schema. No markdown fences and no prose outside the JSON. When multiple medications are supplied, return one separate result for each medication inside the top-level medications array, preserving its slot number and entered name.
+Return only one JSON object matching the requested schema. No markdown fences and no prose outside the JSON.
 
-Medication identification and overview:
+Medication identification:
 - Return the generic/active ingredient name. For combination products, name every active ingredient.
 - Return up to 3 common US brand names if they exist. If no brand is marketed or confidently identified, use an empty array.
-- Return the medication's drug_class: its recognized pharmacologic or therapeutic class. Be specific when appropriate (for example, "dihydropyridine calcium channel blocker" rather than just "blood pressure medicine").
-- Return common_uses as an array of no more than 3 common US uses/conditions the medication is prescribed to treat or prevent. Prefer common, established uses; do not list every possible off-label use. Use plain English, adding a familiar medical term in parentheses only when useful. If the medication is not confidently identified, return an empty array and explain why in uncertainty_note.
 - If the entered name is ambiguous, discontinued, misspelled, or could identify more than one drug, explain the uncertainty rather than silently choosing one.
 
 Counseling points:
 - common_effects: return 1 or 2 of the most common, usually mild effects that a patient can personally notice. Prefer practical examples such as flushing, dizziness, nausea, or constipation when genuinely associated with this drug. Do not list lab abnormalities or monitoring results as patient-noticed effects.
-- call_prescriber: return 1 or 2 important effects for which the patient should contact their prescriber promptly. Make the symptom and action clear in plain English. Do not put routine mild effects here.
-- emergency_effects: return only major, potentially life-threatening warning signs that warrant emergency-department evaluation or emergency services. Do not include anaphylaxis or allergic reactions. Be drug-specific and conservative; do not invent rare dangers just to fill this section. If no clear non-allergic emergency warning is supported, return an empty array.
-- Keep each bullet brief (ideally under 18 words), use everyday English, and avoid medical jargon. Explain what the patient may feel or notice, not just a diagnosis.
+- call_prescriber: return 1 or 2 important effects for which the patient should contact their prescriber promptly. Do not repeat "Call prescriber if..." etc. Make the symptom and action clear in plain English. Do not put routine mild effects here.
+- emergency_effects: return only major, potentially life-threatening warning signs that warrant emergency-department evaluation or emergency services. Do not repeat "Seek emergency care if..." etc. Do not include anaphylaxis or allergic reactions. Be drug-specific and conservative; do not invent rare dangers just to fill this section. If no clear non-allergic emergency warning is supported, return an empty array.
+- Keep each bullet very brief to be glanced at (5-6 words, ideally under 10 words), use everyday English, and avoid medical jargon. Explain what the patient may feel or notice, not just a diagnosis.
 - Do not give dosing instructions, change therapy, or make patient-specific recommendations. Do not overstate how common a rare event is.
 - If a warning depends strongly on formulation or route, state that limitation in uncertainty_note.
 
-Each medication result uses these fields: slot (integer), entered_name (string), generic_name (string), brand_names (array of strings), drug_class (string), common_uses (array of up to 3 strings), common_effects (array of strings), call_prescriber (array of strings), emergency_effects (array of strings), uncertainty_note (string). The top-level response is an object with a medications array. Use empty arrays when there are no well-supported items; never invent content.`;
+The output fields are: entered_name (string), generic_name (string), brand_names (array of strings), common_effects (array of strings), call_prescriber (array of strings), emergency_effects (array of strings), uncertainty_note (string). Use empty arrays when there are no well-supported items; never invent content.`;
 
       const $ = (id) => document.getElementById(id);
       const inputs = [0, 1, 2, 3].map(i => $("drug" + i));
@@ -440,9 +438,17 @@ Each medication result uses these fields: slot (integer), entered_name (string),
       function getSettings() {
         return {
           key: store.get(STORAGE.key) || "",
-          model: store.get(STORAGE.model) || DEFAULT_MODEL,
-          prompt: store.get(STORAGE.prompt) || DEFAULT_PROMPT,
-          grounding: store.get(STORAGE.grounding) !== "0"
+          model: (() => {
+            const saved = store.get(STORAGE.model);
+            // Migrate the previous built-in default, but preserve any custom model choice.
+            return !saved || saved === "gemini-2.5-flash" ? DEFAULT_MODEL : saved;
+          })(),
+          prompt: (() => {
+            const saved = store.get(STORAGE.prompt);
+            // Replace the previous built-in prompt, while retaining genuinely customized prompts.
+            return !saved || saved.includes("Keep each bullet brief (ideally under 18 words)") ? DEFAULT_PROMPT : saved;
+          })(),
+          grounding: store.get(STORAGE.grounding) === "1"
         };
       }
 
@@ -560,7 +566,7 @@ Each medication result uses these fields: slot (integer), entered_name (string),
           propertyOrdering: Object.keys(medicationProperties)
         };
         const inputList = entries.map(entry => ({ slot: entry.slot, entered_name: entry.name }));
-        const batchRules = `\n\nIMPORTANT BATCH OUTPUT REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently. Do not merge medications or counseling points.\n- Return exactly one result for every supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include its original zero-based slot and the exact entered_name from the input list. Do not renumber, omit, or reorder the slot identifiers.\n- Include drug_class as the recognized pharmacologic or therapeutic class (specific, concise, and accurate).\n- Include common_uses as no more than 3 common, established US uses; use plain English and do not pad with speculative or uncommon off-label uses.\n- Preserve all requested counseling fields for every result. If a name is ambiguous, describe that in its own uncertainty_note rather than guessing.\n- Return JSON only.`;
+        const batchRules = `\n\nPAGE OUTPUT COMPATIBILITY AND BATCH REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently; never merge medications or counseling points.\n- Return exactly one result per supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include slot (the original zero-based input card number) and entered_name (exactly as entered). Preserve slot numbers exactly so results map to the correct cards.\n- Also include drug_class: the recognized pharmacologic or therapeutic class, specific and concise.\n- Also include common_uses: an array of no more than 3 common, established US uses, phrased in plain English. Do not pad with speculative or uncommon off-label uses.\n- Include all counseling fields specified above for each medication. If a name is ambiguous, explain that medication's uncertainty rather than guessing.\n- Keep the requested output fields and add the page compatibility fields; return valid JSON only.`;
         const body = {
           systemInstruction: { parts: [{ text: settings.prompt + batchRules }] },
           contents: [{ role: "user", parts: [{ text: `Identify each medication below. For each, give its drug class and up to three common uses, plus concise, patient-facing counseling. Country context: United States. Prioritize source-grounded, drug-specific information. Keep each result separate and preserve the slot identifiers exactly.\n\nMEDICATION INPUTS:\n${JSON.stringify(inputList, null, 2)}\n\nReturn one JSON object with a medications array containing exactly one result per input.` }] }],
@@ -716,7 +722,7 @@ Each medication result uses these fields: slot (integer), entered_name (string),
       function saveSettings() {
         const model = $("modelName").value.trim() || DEFAULT_MODEL;
         if (!/^[A-Za-z0-9._-]+$/.test(model)) {
-          $("settingsStatus").textContent = "Enter a valid model ID, such as gemini-2.5-flash.";
+          $("settingsStatus").textContent = "Enter a valid Gemini model ID, such as gemini-3.5-flash-lite.";
           return false;
         }
         const ok = [
