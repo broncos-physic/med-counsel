@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Medication Quick Counsel</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --fg: #18232d;
+      --muted: #667481;
+      --line: #dce3e9;
+      --accent: #176b87;
+      --accent-2: #e7f3f7;
+      --common: #286d55;
+      --common-bg: #edf7f1;
+      --call: #9a6813;
+      --call-bg: #fff7e8;
+      --urgent: #b44438;
+      --urgent-bg: #fff0ee;
+      --shadow: 0 10px 30px rgba(25, 45, 60, .06);
+      --radius: 13px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #11171c;
+        --surface: #1a232a;
+        --surface-2: #202b34;
+        --fg: #e8eef2;
+        --muted: #a0aeb8;
+        --line: #34414b;
+        --accent: #70c2df;
+        --accent-2: #1c3946;
+        --common: #83d0ad;
+        --common-bg: #18372d;
+        --call: #e8bd6e;
+        --call-bg: #3b3020;
+        --urgent: #ff9488;
+        --urgent-bg: #3c2424;
+        --shadow: 0 10px 30px rgba(0, 0, 0, .18);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font: 15px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: color-mix(in srgb, var(--bg) 94%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+    .header-inner {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 15px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      width: 39px; height: 39px; flex: none;
+      display: grid; place-items: center;
+      border-radius: 11px;
+      background: var(--accent-2);
+      color: var(--accent);
+    }
+    .brand-mark svg { width: 22px; height: 22px; }
+    h1 { margin: 0; font-size: 1.12rem; letter-spacing: -.02em; }
+    .brand-sub { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .model-pill {
+      color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
+      padding: 5px 10px; font-size: .75rem; white-space: nowrap;
+    }
+    .icon-btn {
+      width: 39px; height: 39px; display: grid; place-items: center;
+      border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface); color: var(--muted);
+    }
+    .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+    .icon-btn svg { width: 19px; height: 19px; }
+    main { max-width: 1600px; margin: 0 auto; padding: 24px 22px 30px; }
+    .intro {
+      display: flex; justify-content: space-between; align-items: end;
+      gap: 18px; margin-bottom: 17px;
+    }
+    .intro h2 { margin: 0; font-size: 1.35rem; letter-spacing: -.025em; }
+    .intro p { color: var(--muted); margin: 5px 0 0; font-size: .9rem; }
+    .keyboard-hint { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+    kbd {
+      display: inline-block; min-width: 22px; text-align: center;
+      padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px;
+      border-radius: 5px; background: var(--surface); color: var(--fg);
+      font: inherit; font-size: .72rem;
+    }
+    .drug-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+    .drug-card {
+      min-width: 0; min-height: 420px;
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: var(--radius); box-shadow: var(--shadow);
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .card-top { padding: 14px 14px 12px; border-bottom: 1px solid var(--line); }
+    .card-label {
+      display: flex; align-items: center; justify-content: space-between;
+      color: var(--muted); font-size: .73rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .07em; margin-bottom: 10px;
+    }
+    .slot-number { color: var(--accent); }
+    .field-row { display: flex; gap: 7px; }
+    .drug-input {
+      width: 100%; min-width: 0; height: 43px;
+      padding: 0 11px; border: 1.5px solid var(--line); border-radius: 8px;
+      background: var(--surface-2); color: var(--fg); font-size: 1rem;
+      outline: none;
+    }
+    .drug-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+    .run-one {
+      flex: none; width: 43px; height: 43px; display: grid; place-items: center;
+      border: 0; border-radius: 8px; background: var(--accent); color: #fff;
+    }
+    @media (prefers-color-scheme: dark) { .run-one { color: #07151b; } }
+    .run-one svg { width: 18px; height: 18px; }
+    .run-one:disabled { opacity: .55; cursor: wait; }
+    .result {
+      flex: 1; padding: 14px; min-width: 0;
+    }
+    .empty-state {
+      min-height: 250px; display: grid; place-items: center;
+      text-align: center; color: var(--muted); padding: 22px 12px;
+      font-size: .86rem;
+    }
+    .empty-icon {
+      width: 44px; height: 44px; margin: 0 auto 10px;
+      display: grid; place-items: center; border-radius: 50%;
+      background: var(--surface-2); color: var(--muted);
+    }
+    .empty-icon svg { width: 21px; height: 21px; }
+    .loading { display: flex; align-items: center; gap: 9px; color: var(--muted); padding: 12px 2px; font-size: .87rem; }
+    .spinner {
+      width: 17px; height: 17px; border-radius: 50%;
+      border: 2px solid var(--line); border-top-color: var(--accent);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .med-name { font-size: 1.12rem; line-height: 1.2; font-weight: 750; letter-spacing: -.02em; overflow-wrap: anywhere; }
+    .generic-line { margin-top: 4px; color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
+    .name-meta { margin-top: 8px; color: var(--muted); font-size: .76rem; }
+    .section { margin-top: 15px; }
+    .section-title {
+      display: flex; align-items: center; gap: 7px;
+      font-size: .76rem; text-transform: uppercase; letter-spacing: .055em;
+      font-weight: 800; margin-bottom: 6px;
+    }
+    .section-title::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .section.common .section-title { color: var(--common); }
+    .section.call .section-title { color: var(--call); }
+    .section.emergency .section-title { color: var(--urgent); }
+    .section ul { margin: 0; padding-left: 17px; font-size: .86rem; }
+    .section li { padding-left: 1px; margin: 4px 0; line-height: 1.35; }
+    .no-items { color: var(--muted); font-size: .81rem; font-style: italic; }
+    .caution-note {
+      margin-top: 14px; padding: 9px 10px; border-radius: 8px;
+      background: var(--surface-2); color: var(--muted); font-size: .77rem;
+    }
+    .sources { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .sources summary { color: var(--muted); font-size: .75rem; cursor: pointer; }
+    .source-list { margin: 7px 0 0; padding-left: 16px; font-size: .75rem; }
+    .source-list li { margin: 4px 0; overflow-wrap: anywhere; }
+    a { color: var(--accent); }
+    .search-queries { margin-top: 7px; font-size: .72rem; color: var(--muted); }
+    .error-box {
+      padding: 11px 12px; border-radius: 8px;
+      background: var(--urgent-bg); color: var(--urgent); font-size: .84rem;
+      overflow-wrap: anywhere;
+    }
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-top: 17px; flex-wrap: wrap;
+    }
+    .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px;
+      background: var(--surface); color: var(--fg); font-weight: 650; font-size: .84rem;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: var(--accent); color: white; border-color: var(--accent); }
+    @media (prefers-color-scheme: dark) { .btn.primary { color: #07151b; } }
+    .btn:disabled { opacity: .55; cursor: wait; }
+    .toolbar-status { color: var(--muted); font-size: .78rem; }
+    .disclaimer {
+      margin-top: 20px; padding: 12px 14px; border: 1px solid var(--line);
+      border-radius: 9px; color: var(--muted); font-size: .78rem; background: var(--surface-2);
+    }
+    dialog {
+      width: min(680px, calc(100vw - 24px)); max-height: 90dvh;
+      border: 1px solid var(--line); border-radius: 14px; padding: 0;
+      color: var(--fg); background: var(--surface); box-shadow: 0 24px 80px rgba(0,0,0,.25);
+    }
+    dialog::backdrop { background: rgba(8, 16, 22, .55); backdrop-filter: blur(3px); }
+    .dialog-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 17px 19px; border-bottom: 1px solid var(--line);
+    }
+    .dialog-head h2 { margin: 0; font-size: 1.05rem; }
+    .dialog-body { padding: 17px 19px 19px; overflow: auto; }
+    .setting { margin-bottom: 14px; }
+    .setting label { display: block; font-size: .8rem; font-weight: 700; margin-bottom: 5px; }
+    .setting input, .setting textarea {
+      width: 100%; padding: 9px 10px; border: 1px solid var(--line);
+      border-radius: 7px; background: var(--surface-2); color: var(--fg); outline: none;
+    }
+    .setting input:focus, .setting textarea:focus { border-color: var(--accent); }
+    .setting textarea { min-height: 245px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .setting-hint { color: var(--muted); font-size: .75rem; margin-top: 5px; }
+    .check-line { display: flex; align-items: flex-start; gap: 8px; font-size: .83rem; }
+    .check-line input { margin-top: 3px; }
+    .dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 15px; }
+    .dialog-actions .right { display: flex; gap: 8px; }
+    .link-button { color: var(--accent); font-size: .8rem; text-decoration: none; }
+    .link-button:hover { text-decoration: underline; }
+    .toast {
+      position: fixed; z-index: 10; left: 50%; bottom: 20px; transform: translateX(-50%);
+      background: var(--fg); color: var(--bg); border-radius: 8px;
+      padding: 9px 13px; box-shadow: var(--shadow); font-size: .82rem;
+      opacity: 0; pointer-events: none; transition: opacity .18s;
+    }
+    .toast.show { opacity: 1; }
+    @media (max-width: 1120px) { .drug-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 620px) {
+      .header-inner { padding: 11px 13px; }
+      .brand-sub, .model-pill { display: none; }
+      main { padding: 18px 12px 24px; }
+      .intro { display: block; }
+      .keyboard-hint { margin-top: 9px; }
+      .drug-grid { grid-template-columns: 1fr; gap: 11px; }
+      .drug-card { min-height: 0; }
+      .empty-state { min-height: 120px; }
+      .toolbar { align-items: stretch; }
+      .toolbar-left, .toolbar-right { flex: 1; }
+      .toolbar-left .btn, .toolbar-right .btn { flex: 1; }
+      .toolbar-status { width: 100%; order: 3; }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 3h6M10 3v5.2L5.5 16a3.2 3.2 0 0 0 2.7 4.8h7.6a3.2 3.2 0 0 0 2.7-4.8L14 8.2V3"/>
+            <path d="M8 15h8M10 18h4"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Medication Quick Counsel</h1>
+          <div class="brand-sub">Plain-language medication counseling at a glance</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="model-pill" id="modelPill">gemini-2.5-flash · Google AI Studio</span>
+        <button class="icon-btn" id="settingsOpen" type="button" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.1.9-1.1 1.9-1.4-.5a7.8 7.8 0 0 1-1.7 1l-.2 1.5h-2.2l-.3-1.5a7.8 7.8 0 0 1-1.8-1l-1.4.5-1.1-1.9 1.1-.9a7.4 7.4 0 0 1 0-2l-1.1-.9 1.1-1.9 1.4.5a7.8 7.8 0 0 1 1.8-1l.3-1.5h2.2l.2 1.5a7.8 7.8 0 0 1 1.7 1l1.4-.5 1.1 1.9-1.1.9a7.4 7.4 0 0 1 0 1.9Z" transform="translate(-1 -1) scale(1.08)"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <h2>Look up medications</h2>
+        <p>Enter a brand or generic name. Each column is independent, so you can work through several medications quickly.</p>
+      </div>
+      <div class="keyboard-hint"><kbd>Enter</kbd> look up and jump to next field &nbsp; <kbd>Tab</kbd> move between fields</div>
+    </section>
+
+    <section class="drug-grid" aria-label="Medication lookup fields">
+      <article class="drug-card" data-slot="0">
+        <div class="card-top">
+          <div class="card-label"><span>Medication <span class="slot-number">01</span></span><span class="slot-state" aria-live="polite">Ready</span></div>
+          <div class="field-row">
+            <input class="drug-input" id="drug0" type="text" placeholder="e.g. Norvasc" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Medication 1">
+            <button class="run-one" type="button" data-run="0" tabindex="-1" aria-label="Look up medication 1" title="Look up">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M10 5l5 5-5 5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="result" id="result0" aria-live="polite"><div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter a medication name to see its brand, generic name, and key counseling points.</div></div></div>
+      </article>
+
+      <article class="drug-card" data-slot="1">
+        <div class="card-top">
+          <div class="card-label"><span>Medication <span class="slot-number">02</span></span><span class="slot-state" aria-live="polite">Ready</span></div>
+          <div class="field-row">
+            <input class="drug-input" id="drug1" type="text" placeholder="e.g. amlodipine" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Medication 2">
+            <button class="run-one" type="button" data-run="1" tabindex="-1" aria-label="Look up medication 2" title="Look up"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M10 5l5 5-5 5"/></svg></button>
+          </div>
+        </div>
+        <div class="result" id="result1" aria-live="polite"><div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter another medication.</div></div></div>
+      </article>
+
+      <article class="drug-card" data-slot="2">
+        <div class="card-top">
+          <div class="card-label"><span>Medication <span class="slot-number">03</span></span><span class="slot-state" aria-live="polite">Ready</span></div>
+          <div class="field-row">
+            <input class="drug-input" id="drug2" type="text" placeholder="e.g. Eliquis" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Medication 3">
+            <button class="run-one" type="button" data-run="2" tabindex="-1" aria-label="Look up medication 3" title="Look up"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M10 5l5 5-5 5"/></svg></button>
+          </div>
+        </div>
+        <div class="result" id="result2" aria-live="polite"><div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter another medication.</div></div></div>
+      </article>
+
+      <article class="drug-card" data-slot="3">
+        <div class="card-top">
+          <div class="card-label"><span>Medication <span class="slot-number">04</span></span><span class="slot-state" aria-live="polite">Ready</span></div>
+          <div class="field-row">
+            <input class="drug-input" id="drug3" type="text" placeholder="e.g. metformin" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Medication 4">
+            <button class="run-one" type="button" data-run="3" tabindex="-1" aria-label="Look up medication 4" title="Look up"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h11M10 5l5 5-5 5"/></svg></button>
+          </div>
+        </div>
+        <div class="result" id="result3" aria-live="polite"><div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter another medication.</div></div></div>
+      </article>
+    </section>
+
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <button class="btn primary" id="runAll" type="button">Look up all filled names</button>
+        <button class="btn" id="clearAll" type="button">Clear all</button>
+      </div>
+      <div class="toolbar-right"><span class="toolbar-status" id="overallStatus">Settings are stored in this browser on this device.</span></div>
+    </div>
+
+    <div class="disclaimer"><strong>Use as a quick reference, not as the sole basis for patient care.</strong> Confirm the exact medication, formulation, patient-specific risks, and current counseling in an authoritative drug reference. Side effects and warnings can vary by dose, formulation, and patient. Do not delay emergency care when a patient has a medical emergency.</div>
+  </main>
+
+  <dialog id="settingsDialog">
+    <div class="dialog-head"><h2>AI settings</h2><button class="btn" id="settingsClose" type="button">Close</button></div>
+    <div class="dialog-body">
+      <div class="setting">
+        <label for="apiKey">Google AI Studio API key</label>
+        <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your Gemini API key">
+        <div class="setting-hint">Create a key in <a class="link-button" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Google AI Studio</a>. This key is saved in this browser's local storage, not in the HTML file. Browser storage is not encrypted; use a dedicated key and do not share this browser profile.</div>
+      </div>
+      <div class="setting">
+        <label for="modelName">Model</label>
+        <input id="modelName" type="text" value="gemini-2.5-flash" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="setting-hint">Default: gemini-2.5-flash. The default model's text use and Google Search grounding have a free tier, subject to Google's rate limits and terms. Changing the model may change availability or billing.</div>
+      </div>
+      <div class="setting">
+        <label class="check-line"><input id="useGrounding" type="checkbox" checked> <span>Use Google Search grounding and show source links when available</span></label>
+        <div class="setting-hint">Helps the model check current drug information. Free-tier search limits apply; Google may return no citations for some answers.</div>
+      </div>
+      <div class="setting">
+        <label for="systemPrompt">System prompt</label>
+        <textarea id="systemPrompt" spellcheck="false"></textarea>
+        <div class="setting-hint">The prompt is editable and saved locally. It controls the counseling style and the JSON fields used by the page.</div>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" id="resetPrompt" type="button">Restore default prompt</button>
+        <div class="right"><button class="btn" id="testKey" type="button">Test connection</button><button class="btn primary" id="saveSettings" type="button">Save settings</button></div>
+      </div>
+      <div class="setting-hint" id="settingsStatus" role="status" style="margin-top:10px"></div>
+    </div>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const STORAGE = {
+        key: "medc_gemini_key",
+        model: "medc_gemini_model",
+        prompt: "medc_system_prompt",
+        grounding: "medc_google_grounding"
+      };
+
+      const DEFAULT_MODEL = "gemini-2.5-flash";
+      const DEFAULT_PROMPT = `You are a careful US medication-information assistant helping a pharmacist prepare concise, patient-facing counseling. Identify the medication precisely before giving advice. Use the supplied Google Search results when available; prioritize FDA-approved prescribing information, DailyMed, MedlinePlus, and other authoritative US health sources. Do not make up facts or fill gaps with guesses.
+
+Return only one JSON object matching the requested schema. No markdown fences and no prose outside the JSON.
+
+Medication identification:
+- Return the generic/active ingredient name. For combination products, name every active ingredient.
+- Return up to 3 common US brand names if they exist. If no brand is marketed or confidently identified, use an empty array.
+- If the entered name is ambiguous, discontinued, misspelled, or could identify more than one drug, explain the uncertainty rather than silently choosing one.
+
+Counseling points:
+- common_effects: return 1 or 2 of the most common, usually mild effects that a patient can personally notice. Prefer practical examples such as flushing, dizziness, nausea, or constipation when genuinely associated with this drug. Do not list lab abnormalities or monitoring results as patient-noticed effects.
+- call_prescriber: return 1 or 2 important effects for which the patient should contact their prescriber promptly. Make the symptom and action clear in plain English. Do not put routine mild effects here.
+- emergency_effects: return only major, potentially life-threatening warning signs that warrant emergency-department evaluation or emergency services. Do not include anaphylaxis or allergic reactions. Be drug-specific and conservative; do not invent rare dangers just to fill this section. If no clear non-allergic emergency warning is supported, return an empty array.
+- Keep each bullet brief (ideally under 18 words), use everyday English, and avoid medical jargon. Explain what the patient may feel or notice, not just a diagnosis.
+- Do not give dosing instructions, change therapy, or make patient-specific recommendations. Do not overstate how common a rare event is.
+- If a warning depends strongly on formulation or route, state that limitation in uncertainty_note.
+
+The output fields are: entered_name (string), generic_name (string), brand_names (array of strings), common_effects (array of strings), call_prescriber (array of strings), emergency_effects (array of strings), uncertainty_note (string). Use empty arrays when there are no well-supported items; never invent content.`;
+
+      const $ = (id) => document.getElementById(id);
+      const inputs = [0, 1, 2, 3].map(i => $("drug" + i));
+      const busy = new Set();
+      const store = {
+        get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+        set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (_) { return false; } }
+      };
+
+      function getSettings() {
+        return {
+          key: store.get(STORAGE.key) || "",
+          model: store.get(STORAGE.model) || DEFAULT_MODEL,
+          prompt: store.get(STORAGE.prompt) || DEFAULT_PROMPT,
+          grounding: store.get(STORAGE.grounding) !== "0"
+        };
+      }
+
+      function escapeHTML(value) {
+        return String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+      }
+
+      function showToast(message) {
+        const toast = $("toast");
+        toast.textContent = message;
+        toast.classList.add("show");
+        clearTimeout(showToast.timer);
+        showToast.timer = setTimeout(() => toast.classList.remove("show"), 2600);
+      }
+
+      function setSlotState(index, label) {
+        document.querySelector(`[data-slot="${index}"] .slot-state`).textContent = label;
+      }
+
+      function setLoading(index, message = "Checking medication information…") {
+        $("result" + index).innerHTML = `<div class="loading"><span class="spinner" aria-hidden="true"></span>${escapeHTML(message)}</div>`;
+        setSlotState(index, "Working");
+        document.querySelector(`[data-run="${index}"]`).disabled = true;
+      }
+
+      function setError(index, message) {
+        $("result" + index).innerHTML = `<div class="error-box">${escapeHTML(message)}</div>`;
+        setSlotState(index, "Needs attention");
+      }
+
+      function normaliseList(value, max = 2, keep = () => true) {
+        if (!Array.isArray(value)) return [];
+        return value.map(x => String(x || "").trim()).filter(x => x && keep(x)).slice(0, max);
+      }
+
+      function parseModelJSON(text) {
+        const clean = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+        try { return JSON.parse(clean); } catch (_) {
+          const first = clean.indexOf("{");
+          const last = clean.lastIndexOf("}");
+          if (first >= 0 && last > first) return JSON.parse(clean.slice(first, last + 1));
+          throw new Error("The model did not return valid structured data. Try again or adjust the prompt.");
+        }
+      }
+
+      function renderList(items, emptyText) {
+        if (!items.length) return `<div class="no-items">${escapeHTML(emptyText)}</div>`;
+        return `<ul>${items.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>`;
+      }
+
+      function renderResult(index, data, grounding) {
+        const brandNames = normaliseList(data.brand_names, 3);
+        const generic = String(data.generic_name || "Not confidently identified").trim();
+        const common = normaliseList(data.common_effects, 2);
+        const call = normaliseList(data.call_prescriber, 2);
+        // Hard guard: never display an anaphylaxis entry as an ED counseling point.
+        const emergency = normaliseList(data.emergency_effects, 2, item => !/\banaphylaxis\b|severe allergic reaction/i.test(item));
+        const uncertainty = String(data.uncertainty_note || "").trim();
+        const sourceChunks = Array.isArray(grounding?.groundingChunks) ? grounding.groundingChunks : [];
+        const sources = [];
+        const seen = new Set();
+        for (const chunk of sourceChunks) {
+          const web = chunk && chunk.web;
+          if (web && web.uri && !seen.has(web.uri)) {
+            seen.add(web.uri);
+            sources.push({ title: web.title || web.uri, uri: web.uri });
+          }
+        }
+        const queries = Array.isArray(grounding?.webSearchQueries) ? grounding.webSearchQueries.filter(Boolean).slice(0, 4) : [];
+        const brandsText = brandNames.length ? brandNames.join(", ") : "No common US brand name confidently identified";
+
+        let html = `<div class="med-name">${escapeHTML(brandNames[0] || generic)}</div>`;
+        html += `<div class="generic-line">Generic: <strong>${escapeHTML(generic)}</strong></div>`;
+        html += `<div class="name-meta">Brand${brandNames.length === 1 ? "" : "s"}: ${escapeHTML(brandsText)}</div>`;
+        html += `<section class="section common"><div class="section-title">Common · usually mild</div>${renderList(common, "No common patient-noticed effects returned.")}</section>`;
+        html += `<section class="section call"><div class="section-title">Call the prescriber</div>${renderList(call, "No specific call-the-prescriber effect returned.")}</section>`;
+        html += `<section class="section emergency"><div class="section-title">Emergency care</div>${renderList(emergency, "No specific non-allergic emergency warning returned. This is not a guarantee that serious risks are absent.")}</section>`;
+        if (uncertainty) html += `<div class="caution-note">${escapeHTML(uncertainty)}</div>`;
+        if (sources.length || queries.length) {
+          html += `<details class="sources"><summary>Sources and search details${sources.length ? ` · ${sources.length}` : ""}</summary>`;
+          if (sources.length) html += `<ul class="source-list">${sources.slice(0, 6).map(s => `<li><a href="${escapeHTML(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.title)}</a></li>`).join("")}</ul>`;
+          if (queries.length) html += `<div class="search-queries">Google searches: ${queries.map(escapeHTML).join(" · ")}</div>`;
+          html += `</details>`;
+        } else if (getSettings().grounding) {
+          html += `<div class="caution-note">No source links were returned for this answer. Verify the information against an authoritative reference.</div>`;
+        }
+        $("result" + index).innerHTML = html;
+        setSlotState(index, "Complete");
+      }
+
+      async function callGemini(name, settings) {
+        const model = settings.model.trim();
+        if (!/^[A-Za-z0-9._-]+$/.test(model)) throw new Error("Model name contains unsupported characters.");
+        const properties = {
+          entered_name: { type: "STRING", description: "The medication name exactly as entered." },
+          generic_name: { type: "STRING", description: "Generic name / active ingredient(s), including all ingredients for a combination product." },
+          brand_names: { type: "ARRAY", items: { type: "STRING" }, description: "Up to three common US brand names, or an empty array if none is confidently identified." },
+          common_effects: { type: "ARRAY", items: { type: "STRING" }, description: "One or two common, mild, patient-noticed effects." },
+          call_prescriber: { type: "ARRAY", items: { type: "STRING" }, description: "One or two effects that warrant prompt contact with the prescriber." },
+          emergency_effects: { type: "ARRAY", items: { type: "STRING" }, description: "Up to two serious non-allergic warning signs needing emergency care; empty if none are well supported." },
+          uncertainty_note: { type: "STRING", description: "Important uncertainty or formulation limitation, otherwise empty." }
+        };
+        const body = {
+          systemInstruction: { parts: [{ text: settings.prompt }] },
+          contents: [{ role: "user", parts: [{ text: `Medication entered by the user: ${name}\nCountry context: United States\n\nIdentify the medication and provide concise patient-facing counseling. Prioritize source-grounded, drug-specific information. Return the requested JSON only.` }] }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: "application/json",
+            responseJsonSchema: {
+              type: "OBJECT",
+              properties,
+              required: Object.keys(properties),
+              propertyOrdering: Object.keys(properties)
+            }
+          }
+        };
+        if (settings.grounding) body.tools = [{ googleSearch: {} }];
+
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
+          body: JSON.stringify(body)
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = payload?.error?.message || `${response.status} ${response.statusText}`;
+          if (response.status === 400 && settings.grounding) throw new Error(`${detail} You can turn off Google Search grounding in Settings and retry.`);
+          if (response.status === 403) throw new Error(`${detail} Check that this is a Gemini API key from Google AI Studio and that the Gemini API is enabled.`);
+          if (response.status === 429) throw new Error(`${detail} The free-tier request or search limit may have been reached. Try again later or check AI Studio usage limits.`);
+          throw new Error(detail);
+        }
+        const candidate = payload?.candidates?.[0];
+        const text = candidate?.content?.parts?.map(part => part.text || "").join("").trim();
+        if (!text) {
+          const reason = candidate?.finishReason ? ` (${candidate.finishReason})` : "";
+          throw new Error(`The model returned no text${reason}. Try another model or disable grounding.`);
+        }
+        const data = parseModelJSON(text);
+        return { data, grounding: candidate?.groundingMetadata || null };
+      }
+
+      async function lookup(index, options = {}) {
+        const name = inputs[index].value.trim();
+        if (!name) {
+          setError(index, "Enter a medication name first.");
+          inputs[index].focus();
+          return;
+        }
+        if (busy.has(index)) return;
+        const settings = getSettings();
+        if (!settings.key) {
+          setError(index, "Add your Google AI Studio API key in Settings before looking up medications.");
+          openSettings();
+          return;
+        }
+        busy.add(index);
+        setLoading(index);
+        $("overallStatus").textContent = `Looking up ${name}…`;
+        try {
+          const result = await callGemini(name, settings);
+          renderResult(index, result.data, result.grounding);
+          $("overallStatus").textContent = "Lookup complete. Confirm important counseling in an authoritative drug reference.";
+        } catch (error) {
+          setError(index, error?.message || String(error));
+          $("overallStatus").textContent = "One or more lookups need attention.";
+        } finally {
+          busy.delete(index);
+          document.querySelector(`[data-run="${index}"]`).disabled = false;
+        }
+      }
+
+      async function lookupAll() {
+        const filled = inputs.map((input, i) => input.value.trim() ? i : -1).filter(i => i >= 0);
+        if (!filled.length) {
+          showToast("Enter at least one medication name.");
+          inputs[0].focus();
+          return;
+        }
+        if (!getSettings().key) {
+          $("overallStatus").textContent = "Add an API key in Settings to begin.";
+          openSettings();
+          return;
+        }
+        $("runAll").disabled = true;
+        try {
+          await Promise.all(filled.map(i => lookup(i)));
+        } finally {
+          $("runAll").disabled = false;
+        }
+      }
+
+      function openSettings() {
+        const settings = getSettings();
+        $("apiKey").value = settings.key;
+        $("modelName").value = settings.model;
+        $("systemPrompt").value = settings.prompt;
+        $("useGrounding").checked = settings.grounding;
+        $("settingsStatus").textContent = "";
+        $("settingsDialog").showModal();
+        if (!settings.key) $("apiKey").focus();
+      }
+
+      function saveSettings() {
+        const model = $("modelName").value.trim() || DEFAULT_MODEL;
+        if (!/^[A-Za-z0-9._-]+$/.test(model)) {
+          $("settingsStatus").textContent = "Enter a valid model ID, such as gemini-2.5-flash.";
+          return false;
+        }
+        const ok = [
+          store.set(STORAGE.key, $("apiKey").value.trim()),
+          store.set(STORAGE.model, model),
+          store.set(STORAGE.prompt, $("systemPrompt").value.trim() || DEFAULT_PROMPT),
+          store.set(STORAGE.grounding, $("useGrounding").checked ? "1" : "0")
+        ].every(Boolean);
+        if (!ok) {
+          $("settingsStatus").textContent = "The browser blocked local storage. Check browser privacy settings.";
+          return false;
+        }
+        $("modelPill").textContent = `${model} · Google AI Studio`;
+        $("settingsStatus").textContent = "Settings saved in this browser on this device.";
+        showToast("Settings saved.");
+        return true;
+      }
+
+      async function testConnection() {
+        const settings = {
+          key: $("apiKey").value.trim(),
+          model: $("modelName").value.trim() || DEFAULT_MODEL,
+          prompt: "Reply with a JSON object containing only {\\\"status\\\":\\\"ok\\\"}.",
+          grounding: false
+        };
+        const status = $("settingsStatus");
+        if (!settings.key) { status.textContent = "Enter an API key first."; return; }
+        status.textContent = "Testing connection…";
+        try {
+          const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": settings.key },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: "Return only valid JSON." }] },
+              contents: [{ role: "user", parts: [{ text: "Return exactly this JSON: {\"status\":\"ok\"}" }] }],
+              generationConfig: { responseMimeType: "application/json" }
+            })
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(payload?.error?.message || `${response.status} ${response.statusText}`);
+          status.textContent = "Connection successful. The model responded.";
+        } catch (error) {
+          status.textContent = `Connection failed: ${error?.message || error}`;
+        }
+      }
+
+      $("settingsOpen").addEventListener("click", openSettings);
+      $("settingsClose").addEventListener("click", () => $("settingsDialog").close());
+      $("saveSettings").addEventListener("click", () => { if (saveSettings()) $("settingsDialog").close(); });
+      $("resetPrompt").addEventListener("click", () => { $("systemPrompt").value = DEFAULT_PROMPT; $("settingsStatus").textContent = "Default prompt restored. Save settings to keep it."; });
+      $("testKey").addEventListener("click", testConnection);
+      $("runAll").addEventListener("click", lookupAll);
+      $("clearAll").addEventListener("click", () => {
+        inputs.forEach((input, i) => {
+          input.value = "";
+          $("result" + i).innerHTML = `<div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter a medication name to see its brand, generic name, and key counseling points.</div></div>`;
+          setSlotState(i, "Ready");
+        });
+        inputs[0].focus();
+        $("overallStatus").textContent = "Cleared.";
+      });
+
+      document.querySelectorAll("[data-run]").forEach(button => button.addEventListener("click", () => lookup(Number(button.dataset.run))));
+      inputs.forEach((input, index) => input.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          lookup(index);
+          if (index < inputs.length - 1) inputs[index + 1].focus();
+        }
+      }));
+
+      const initial = getSettings();
+      $("modelPill").textContent = `${initial.model} · Google AI Studio`;
+      if (!initial.key) $("overallStatus").textContent = "Add an API key in Settings to begin.";
+      if (location.protocol === "file:") {
+        $("overallStatus").textContent = "For API calls, open this page from localhost or a web server (not file://).";
+      }
+    })();
+  </script>
+</body>
+</html>
