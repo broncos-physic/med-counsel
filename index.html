@@ -165,6 +165,14 @@
     @keyframes spin { to { transform: rotate(360deg); } }
     .med-name { font-size: 1.12rem; line-height: 1.2; font-weight: 750; letter-spacing: -.02em; overflow-wrap: anywhere; }
     .generic-line { margin-top: 4px; color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
+    .drug-class { margin-top: 8px; font-size: .82rem; overflow-wrap: anywhere; }
+    .drug-class .mini-label, .uses .mini-label {
+      display: block; margin-bottom: 3px; color: var(--muted); font-size: .68rem;
+      font-weight: 800; letter-spacing: .055em; text-transform: uppercase;
+    }
+    .uses { margin-top: 10px; padding: 9px 10px; border-radius: 8px; background: var(--surface-2); }
+    .uses ul { margin: 0; padding-left: 16px; font-size: .82rem; }
+    .uses li { margin: 3px 0; line-height: 1.3; }
     .name-meta { margin-top: 8px; color: var(--muted); font-size: .76rem; }
     .section { margin-top: 15px; }
     .section-title {
@@ -309,7 +317,7 @@
             </button>
           </div>
         </div>
-        <div class="result" id="result0" aria-live="polite"><div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter a medication name to see its brand, generic name, and key counseling points.</div></div></div>
+        <div class="result" id="result0" aria-live="polite"><div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter a medication name to see its brand, generic name, class, uses, and key counseling points.</div></div></div>
       </article>
 
       <article class="drug-card" data-slot="1">
@@ -404,9 +412,11 @@
 
 Return only one JSON object matching the requested schema. No markdown fences and no prose outside the JSON. When multiple medications are supplied, return one separate result for each medication inside the top-level medications array, preserving its slot number and entered name.
 
-Medication identification:
+Medication identification and overview:
 - Return the generic/active ingredient name. For combination products, name every active ingredient.
 - Return up to 3 common US brand names if they exist. If no brand is marketed or confidently identified, use an empty array.
+- Return the medication's drug_class: its recognized pharmacologic or therapeutic class. Be specific when appropriate (for example, "dihydropyridine calcium channel blocker" rather than just "blood pressure medicine").
+- Return common_uses as an array of no more than 3 common US uses/conditions the medication is prescribed to treat or prevent. Prefer common, established uses; do not list every possible off-label use. Use plain English, adding a familiar medical term in parentheses only when useful. If the medication is not confidently identified, return an empty array and explain why in uncertainty_note.
 - If the entered name is ambiguous, discontinued, misspelled, or could identify more than one drug, explain the uncertainty rather than silently choosing one.
 
 Counseling points:
@@ -417,7 +427,7 @@ Counseling points:
 - Do not give dosing instructions, change therapy, or make patient-specific recommendations. Do not overstate how common a rare event is.
 - If a warning depends strongly on formulation or route, state that limitation in uncertainty_note.
 
-Each medication result uses these fields: slot (integer), entered_name (string), generic_name (string), brand_names (array of strings), common_effects (array of strings), call_prescriber (array of strings), emergency_effects (array of strings), uncertainty_note (string). The top-level response is an object with a medications array. Use empty arrays when there are no well-supported items; never invent content.`;
+Each medication result uses these fields: slot (integer), entered_name (string), generic_name (string), brand_names (array of strings), drug_class (string), common_uses (array of up to 3 strings), common_effects (array of strings), call_prescriber (array of strings), emergency_effects (array of strings), uncertainty_note (string). The top-level response is an object with a medications array. Use empty arrays when there are no well-supported items; never invent content.`;
 
       const $ = (id) => document.getElementById(id);
       const inputs = [0, 1, 2, 3].map(i => $("drug" + i));
@@ -486,6 +496,8 @@ Each medication result uses these fields: slot (integer), entered_name (string),
       function renderResult(index, data, grounding) {
         const brandNames = normaliseList(data.brand_names, 3);
         const generic = String(data.generic_name || "Not confidently identified").trim();
+        const drugClass = String(data.drug_class || "Not confidently identified").trim();
+        const uses = normaliseList(data.common_uses, 3);
         const common = normaliseList(data.common_effects, 2);
         const call = normaliseList(data.call_prescriber, 2);
         // Hard guard: never display an anaphylaxis entry as an ED counseling point.
@@ -506,6 +518,8 @@ Each medication result uses these fields: slot (integer), entered_name (string),
 
         let html = `<div class="med-name">${escapeHTML(brandNames[0] || generic)}</div>`;
         html += `<div class="generic-line">Generic: <strong>${escapeHTML(generic)}</strong></div>`;
+        html += `<div class="drug-class"><span class="mini-label">Drug class</span><strong>${escapeHTML(drugClass)}</strong></div>`;
+        html += `<div class="uses"><span class="mini-label">Common uses · up to 3</span>${renderList(uses, "No common uses confidently identified.")}</div>`;
         html += `<div class="name-meta">Brand${brandNames.length === 1 ? "" : "s"}: ${escapeHTML(brandsText)}</div>`;
         html += `<section class="section common"><div class="section-title">Common · usually mild</div>${renderList(common, "No common patient-noticed effects returned.")}</section>`;
         html += `<section class="section call"><div class="section-title">Call the prescriber</div>${renderList(call, "No specific call-the-prescriber effect returned.")}</section>`;
@@ -532,6 +546,8 @@ Each medication result uses these fields: slot (integer), entered_name (string),
           entered_name: { type: "STRING", description: "The medication name exactly as entered by the user." },
           generic_name: { type: "STRING", description: "Generic name / active ingredient(s), including all ingredients for a combination product." },
           brand_names: { type: "ARRAY", items: { type: "STRING" }, description: "Up to three common US brand names, or an empty array if none is confidently identified." },
+          drug_class: { type: "STRING", description: "Recognized pharmacologic or therapeutic class; be specific and accurate." },
+          common_uses: { type: "ARRAY", items: { type: "STRING" }, description: "Up to three common established US uses/conditions this medication treats or prevents, phrased in plain English." },
           common_effects: { type: "ARRAY", items: { type: "STRING" }, description: "One or two common, mild, patient-noticed effects." },
           call_prescriber: { type: "ARRAY", items: { type: "STRING" }, description: "One or two effects that warrant prompt contact with the prescriber." },
           emergency_effects: { type: "ARRAY", items: { type: "STRING" }, description: "Up to two serious non-allergic warning signs needing emergency care; empty if none are well supported." },
@@ -544,10 +560,10 @@ Each medication result uses these fields: slot (integer), entered_name (string),
           propertyOrdering: Object.keys(medicationProperties)
         };
         const inputList = entries.map(entry => ({ slot: entry.slot, entered_name: entry.name }));
-        const batchRules = `\n\nIMPORTANT BATCH OUTPUT REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently. Do not merge medications or counseling points.\n- Return exactly one result for every supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include its original zero-based slot and the exact entered_name from the input list. Do not renumber, omit, or reorder the slot identifiers.\n- Preserve the requested counseling fields for every result. If a name is ambiguous, describe that in its own uncertainty_note rather than guessing.\n- Return JSON only.`;
+        const batchRules = `\n\nIMPORTANT BATCH OUTPUT REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently. Do not merge medications or counseling points.\n- Return exactly one result for every supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include its original zero-based slot and the exact entered_name from the input list. Do not renumber, omit, or reorder the slot identifiers.\n- Include drug_class as the recognized pharmacologic or therapeutic class (specific, concise, and accurate).\n- Include common_uses as no more than 3 common, established US uses; use plain English and do not pad with speculative or uncommon off-label uses.\n- Preserve all requested counseling fields for every result. If a name is ambiguous, describe that in its own uncertainty_note rather than guessing.\n- Return JSON only.`;
         const body = {
           systemInstruction: { parts: [{ text: settings.prompt + batchRules }] },
-          contents: [{ role: "user", parts: [{ text: `Identify each medication below and provide concise, patient-facing counseling for each one. Country context: United States. Prioritize source-grounded, drug-specific information. Keep each result separate and preserve the slot identifiers exactly.\n\nMEDICATION INPUTS:\n${JSON.stringify(inputList, null, 2)}\n\nReturn one JSON object with a medications array containing exactly one result per input.` }] }],
+          contents: [{ role: "user", parts: [{ text: `Identify each medication below. For each, give its drug class and up to three common uses, plus concise, patient-facing counseling. Country context: United States. Prioritize source-grounded, drug-specific information. Keep each result separate and preserve the slot identifiers exactly.\n\nMEDICATION INPUTS:\n${JSON.stringify(inputList, null, 2)}\n\nReturn one JSON object with a medications array containing exactly one result per input.` }] }],
           generationConfig: {
             temperature: 0.2,
             responseMimeType: "application/json",
@@ -756,7 +772,7 @@ Each medication result uses these fields: slot (integer), entered_name (string),
       $("clearAll").addEventListener("click", () => {
         inputs.forEach((input, i) => {
           input.value = "";
-          $("result" + i).innerHTML = `<div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter a medication name to see its brand, generic name, and key counseling points.</div></div>`;
+          $("result" + i).innerHTML = `<div class="empty-state"><div><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2M8 10.8h5.6M10.8 8v5.6"/></svg></div>Enter a medication name to see its brand, generic name, class, uses, and key counseling points.</div></div>`;
           setSlotState(i, "Ready");
         });
         inputs[0].focus();
