@@ -112,7 +112,7 @@
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 14px;
-      align-items: start;
+      align-items: stretch;
     }
     .drug-card {
       min-width: 0; min-height: 0;
@@ -163,8 +163,12 @@
       animation: spin .8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .med-name { font-size: 1.16rem; line-height: 1.18; font-weight: 780; letter-spacing: -.025em; overflow-wrap: anywhere; }
+    .brand-line { margin: 0 0 3px; line-height: 1.35; overflow-wrap: anywhere; }
+    .med-name { display: inline; font-size: 1.12rem; line-height: 1.2; font-weight: 780; letter-spacing: -.025em; }
+    .other-brands { display: inline; color: var(--muted); font-size: .82rem; }
     .generic-line { margin-top: 3px; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+    .uses-line { margin-top: 7px; color: var(--fg); font-size: .78rem; line-height: 1.35; }
+    .uses-line strong { color: var(--muted); font-weight: 700; margin-right: 4px; }
     .drug-meta {
       display: grid; gap: 3px; margin-top: 9px; padding: 7px 0;
       border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
@@ -178,6 +182,8 @@
     .section.emergency { color: var(--urgent); background: color-mix(in srgb, var(--urgent-bg) 72%, var(--surface)); }
     .section ul { margin: 0; padding-left: 16px; color: var(--fg); font-size: .82rem; }
     .section li { padding-left: 0; margin: 2px 0; line-height: 1.28; }
+    .section ul { list-style: none; padding-left: 0; }
+    .section li::before { content: "•"; color: currentColor; margin-right: 6px; }
     .no-items { color: var(--muted); font-size: .73rem; font-style: normal; }
     .caution-note {
       margin-top: 7px; padding: 6px 8px; border-radius: 7px;
@@ -410,14 +416,15 @@ Return only one JSON object matching the requested schema. No markdown fences an
 
 Medication identification:
 - Return the generic/active ingredient name. For combination products, name every active ingredient.
-- Return up to 3 common US brand names if they exist. If no brand is marketed or confidently identified, use an empty array.
+- Return up to 3 common US brand names if they exist, ordered from most commonly recognized/used first. If no brand is marketed or confidently identified, use an empty array.
 - If the entered name is ambiguous, discontinued, misspelled, or could identify more than one drug, explain the uncertainty rather than silently choosing one.
 
 Counseling points:
 - common_effects: return 1 or 2 of the most common, usually mild effects that a patient can personally notice. Prefer practical examples such as flushing, dizziness, nausea, or constipation when genuinely associated with this drug. Do not list lab abnormalities or monitoring results as patient-noticed effects.
 - call_prescriber: return 1 or 2 important effects for which the patient should contact their prescriber promptly. Do not repeat "Call prescriber if..." etc. Make the symptom and action clear in plain English. Do not put routine mild effects here.
 - emergency_effects: return only major, potentially life-threatening warning signs that warrant emergency-department evaluation or emergency services. Do not repeat "Seek emergency care if..." etc. Do not include anaphylaxis or allergic reactions. Be drug-specific and conservative; do not invent rare dangers just to fill this section. If no clear non-allergic emergency warning is supported, return an empty array.
-- Keep each bullet very brief to be glanced at (5-6 words, ideally under 10 words), use everyday English, and avoid medical jargon. Explain what the patient may feel or notice, not just a diagnosis.
+- Keep each side-effect bullet very brief to be glanced at (5-6 words, ideally under 10 words), use everyday English, and avoid medical jargon. Explain what the patient may feel or notice, not just a diagnosis.
+- For common_uses, give only the disease, condition, or purpose (3-4 words maximum per item). Do not write "treatment of", "used for", "helps with", or other filler phrases.
 - Do not give dosing instructions, change therapy, or make patient-specific recommendations. Do not overstate how common a rare event is.
 - If a warning depends strongly on formulation or route, state that limitation in uncertainty_note.
 
@@ -496,7 +503,7 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         return `<ul>${items.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>`;
       }
 
-      function renderResult(index, data, grounding, retrievedSources = [], retrievalStatus = "") {
+      function renderResult(index, data) {
         const brandNames = normaliseList(data.brand_names, 3);
         const generic = String(data.generic_name || "Not confidently identified").trim();
         const drugClass = String(data.drug_class || "Not confidently identified").trim();
@@ -506,40 +513,35 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         // Hard guard: never display an anaphylaxis entry as an ED counseling point.
         const emergency = normaliseList(data.emergency_effects, 2, item => !/\banaphylaxis\b|severe allergic reaction/i.test(item));
         const uncertainty = String(data.uncertainty_note || "").trim();
-        const sourceChunks = Array.isArray(grounding?.groundingChunks) ? grounding.groundingChunks : [];
-        const sources = [...(Array.isArray(retrievedSources) ? retrievedSources : [])];
-        const seen = new Set(sources.map(source => source.uri));
-        for (const chunk of sourceChunks) {
-          const web = chunk && chunk.web;
-          if (web && web.uri && !seen.has(web.uri)) {
-            seen.add(web.uri);
-            sources.push({ title: web.title || web.uri, uri: web.uri });
-          }
-        }
-        const queries = Array.isArray(grounding?.webSearchQueries) ? grounding.webSearchQueries.filter(Boolean).slice(0, 4) : [];
-        const brandsText = brandNames.length ? brandNames.join(", ") : "No common US brand name confidently identified";
 
-        let html = `<div class="med-name">${escapeHTML(brandNames[0] || generic)}</div>`;
-        html += `<div class="generic-line">${brandNames.length ? `Generic: <strong>${escapeHTML(generic)}</strong>` : "Generic / active ingredient"}</div>`;
+        const primaryBrand = brandNames[0] || generic;
+        const otherBrands = brandNames.slice(1);
+        let html = `<div class="brand-line"><span class="med-name">${escapeHTML(primaryBrand)}</span>`;
+        if (otherBrands.length) html += ` <span class="other-brands">· ${otherBrands.map(escapeHTML).join(" · ")}</span>`;
+        html += `</div>`;
+        html += `<div class="generic-line">Generic: <strong>${escapeHTML(generic)}</strong></div>`;
         html += `<div class="drug-meta">`;
         html += `<div><strong>Class</strong> · ${escapeHTML(drugClass)}</div>`;
-        html += `<div><strong>Uses</strong> · ${escapeHTML(uses.length ? uses.join(" · ") : "Not confidently identified")}</div>`;
-        html += `<div><strong>Brands</strong> · ${escapeHTML(brandsText)}</div>`;
         html += `</div>`;
+        html += `<div class="uses-line"><strong>Uses</strong>${uses.length ? uses.map(escapeHTML).join(" · ") : "Not confidently identified"}</div>`;
         html += `<section class="section common"><div class="section-title">COMMON · usually mild</div>${renderList(common, "None returned")}</section>`;
         html += `<section class="section call"><div class="section-title">CONTACT PRESCRIBER</div>${renderList(call, "None returned")}</section>`;
         html += `<section class="section emergency"><div class="section-title">EMERGENCY CARE</div>${renderList(emergency, "No specific non-allergic emergency warning identified")}</section>`;
         if (uncertainty) html += `<div class="caution-note">${escapeHTML(uncertainty)}</div>`;
-        if (sources.length || queries.length || retrievalStatus) {
-          html += `<div class="sources"><strong>Sources</strong>`;
-          if (sources.length) html += `<div class="source-links">${sources.slice(0, 4).map(s => `<a href="${escapeHTML(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.title)}</a>`).join("")}</div>`;
-          if (queries.length) html += `<div class="search-queries">Google searches: ${queries.map(escapeHTML).join(" · ")}</div>`;
-          if (retrievalStatus) html += `<div class="search-queries">Free-source lookup: ${escapeHTML(retrievalStatus)}</div>`;
-        } else if (getSettings().grounding || getSettings().freeSources) {
-          html += `<div class="caution-note">${escapeHTML("No source links were returned. Verify the information against an authoritative reference.")}</div>`;
-        }
         $("result" + index).innerHTML = html;
         setSlotState(index, "Complete");
+        syncPanelHeights();
+      }
+
+      function syncPanelHeights() {
+        const panels = [".section.common", ".section.call", ".section.emergency"];
+        document.querySelectorAll(".drug-card .section").forEach(panel => panel.style.minHeight = "");
+        for (const selector of panels) {
+          const visiblePanels = [...document.querySelectorAll(`.drug-card ${selector}`)];
+          if (!visiblePanels.length) continue;
+          const maxHeight = Math.max(...visiblePanels.map(panel => panel.getBoundingClientRect().height));
+          visiblePanels.forEach(panel => panel.style.minHeight = `${maxHeight}px`);
+        }
       }
 
       function clipText(value, max = 2400) {
@@ -654,7 +656,7 @@ The output fields are: entered_name (string), generic_name (string), brand_names
           propertyOrdering: Object.keys(medicationProperties)
         };
         const inputList = entries.map(entry => ({ slot: entry.slot, entered_name: entry.name }));
-        const batchRules = `\n\nPAGE OUTPUT COMPATIBILITY AND BATCH REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently; never merge medications or counseling points.\n- Return exactly one result per supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include slot (the original zero-based input card number) and entered_name (exactly as entered). Preserve slot numbers exactly so results map to the correct cards.\n- Also include drug_class: the recognized pharmacologic or therapeutic class, specific and concise.\n- Also include common_uses: an array of no more than 3 common, established US uses, phrased in plain English. Do not pad with speculative or uncommon off-label uses.\n- Include all counseling fields specified above for each medication. If a name is ambiguous, explain that medication's uncertainty rather than guessing.\n- Keep the requested output fields and add the page compatibility fields; return valid JSON only.`;
+        const batchRules = `\n\nPAGE OUTPUT COMPATIBILITY AND BATCH REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently; never merge medications or counseling points.\n- Order brand_names with the most common/recognized brand first.\n- Keep common_uses to disease/condition names or brief purposes only, 3-4 words maximum per item; no phrases like "treatment of" or "used for".\n- Return exactly one result per supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include slot (the original zero-based input card number) and entered_name (exactly as entered). Preserve slot numbers exactly so results map to the correct cards.\n- Also include drug_class: the recognized pharmacologic or therapeutic class, specific and concise.\n- Also include common_uses: an array of no more than 3 common, established US uses, phrased in plain English. Do not pad with speculative or uncommon off-label uses.\n- Include all counseling fields specified above for each medication. If a name is ambiguous, explain that medication's uncertainty rather than guessing.\n- Keep the requested output fields and add the page compatibility fields; return valid JSON only.`;
         const body = {
           systemInstruction: { parts: [{ text: settings.prompt + batchRules }] },
           contents: [{ role: "user", parts: [{ text: `Identify each medication below. For each, give its drug class and up to three common uses, plus concise, patient-facing counseling. Country context: United States. Keep each result separate and preserve the slot identifiers exactly.\n\n${settings.freeSources ? "FREE SOURCE EVIDENCE RULES: The attached RxNorm and FDA label retrieval is source material, not proof of an exact product match. Compare the entered name with the returned names, ingredients, dosage forms, and routes. Do not silently choose among materially different candidates. Prefer label-supported facts; use empty arrays when a requested warning/effect is not supported by the retrieved label evidence. Distinguish unavailable/failed retrieval from no label result. The FDA label records may represent a different formulation or an older/currently unmarketed product; state relevant limitations in uncertainty_note. Do not invent sources or imply that an API lookup succeeded if its status says unavailable.\n\n" : ""}MEDICATION INPUTS AND RETRIEVED EVIDENCE:\n${JSON.stringify(inputList.map(item => ({ ...item, ...(settings.freeSources ? { source_evidence: evidenceBySlot.get(item.slot) || { status_text: "Source retrieval was not available." } } : {}) })), null, 2)}\n\nReturn one JSON object with a medications array containing exactly one result per input.` }] }],
@@ -771,7 +773,7 @@ The output fields are: entered_name (string), generic_name (string), brand_names
               continue;
             }
             const evidence = evidenceBySlot.get(entry.slot);
-            renderResult(entry.slot, record, response.grounding, evidence?.sources || [], evidence?.status_text || "");
+            renderResult(entry.slot, record);
             completed++;
           }
           $("overallStatus").textContent = `${completed} of ${entries.length} medication${entries.length === 1 ? "" : "s"} returned. Confirm important counseling in an authoritative drug reference.`;
@@ -889,6 +891,8 @@ The output fields are: entered_name (string), generic_name (string), brand_names
           lookupAll();
         }
       }));
+
+      window.addEventListener("resize", () => requestAnimationFrame(syncPanelHeights));
 
       const initial = getSettings();
       $("modelPill").textContent = `${initial.model} · Google AI Studio`;
