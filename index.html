@@ -538,14 +538,42 @@ The output fields are: entered_name (string), generic_name (string), brand_names
       }
 
       function syncPanelHeights() {
-        const panels = [".section.common", ".section.call", ".section.emergency"];
-        document.querySelectorAll(".drug-card .section").forEach(panel => panel.style.minHeight = "");
-        for (const selector of panels) {
-          const visiblePanels = [...document.querySelectorAll(`.drug-card ${selector}`)];
-          if (!visiblePanels.length) continue;
-          const maxHeight = Math.max(...visiblePanels.map(panel => panel.getBoundingClientRect().height));
-          visiblePanels.forEach(panel => panel.style.minHeight = `${maxHeight}px`);
-        }
+        const grid = document.querySelector(".drug-grid");
+        const cards = [...document.querySelectorAll(".drug-card")];
+        const rowSelectors = [
+          ".brand-line",
+          ".generic-line",
+          ".drug-meta",
+          ".uses-line",
+          ".section.common",
+          ".section.call",
+          ".section.emergency"
+        ];
+
+        // Clear prior measurements before measuring the current content/width.
+        cards.forEach(card => { card.style.minHeight = ""; });
+        rowSelectors.forEach(selector => {
+          document.querySelectorAll(`.drug-card ${selector}`).forEach(row => {
+            row.style.minHeight = "";
+          });
+        });
+
+        // On phones the cards are intentionally stacked; avoid large blank gaps.
+        if (window.matchMedia("(max-width: 620px)").matches) return;
+
+        // Align corresponding content rows across every card, including when
+        // the responsive layout wraps into two columns.
+        rowSelectors.forEach(selector => {
+          const rows = [...document.querySelectorAll(`.drug-card ${selector}`)];
+          if (!rows.length) return;
+          const maxHeight = Math.max(...rows.map(row => row.getBoundingClientRect().height));
+          rows.forEach(row => { row.style.minHeight = `${maxHeight}px`; });
+        });
+
+        // Give every card the same overall height, even when the grid has
+        // wrapped to multiple rows.
+        const maxCardHeight = Math.max(...cards.map(card => card.getBoundingClientRect().height));
+        cards.forEach(card => { card.style.minHeight = `${maxCardHeight}px`; });
       }
 
       function clipText(value, max = 2400) {
