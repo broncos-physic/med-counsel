@@ -168,7 +168,11 @@
     .other-brands { display: inline; color: var(--muted); font-size: .82rem; }
     .generic-line { margin-top: 3px; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
     .uses-line { margin-top: 7px; color: var(--fg); font-size: .78rem; line-height: 1.35; }
-    .uses-line strong { color: var(--muted); font-weight: 700; margin-right: 4px; }
+    .uses-line > strong { display: block; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+    .uses-line ul { margin: 0; padding-left: 16px; list-style: disc; }
+    .uses-line li { margin: 2px 0; line-height: 1.28; }
+    .drug-class-label { color: var(--muted); font-weight: 500; font-style: italic; }
+    .drug-class-value { color: var(--fg); font-weight: 700; font-style: normal; }
     .drug-meta {
       display: grid; gap: 3px; margin-top: 9px; padding: 7px 0;
       border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
@@ -521,9 +525,9 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         html += `</div>`;
         html += `<div class="generic-line">Generic: <strong>${escapeHTML(generic)}</strong></div>`;
         html += `<div class="drug-meta">`;
-        html += `<div><strong>Class</strong> · ${escapeHTML(drugClass)}</div>`;
+        html += `<div><span class="drug-class-label">Class</span> · <span class="drug-class-value">${escapeHTML(drugClass)}</span></div>`;
         html += `</div>`;
-        html += `<div class="uses-line"><strong>Uses</strong>${uses.length ? uses.map(escapeHTML).join(" · ") : "Not confidently identified"}</div>`;
+        html += `<div class="uses-line"><strong>Uses</strong>${renderList(uses, "Not confidently identified")}</div>`;
         html += `<section class="section common"><div class="section-title">COMMON · usually mild</div>${renderList(common, "None returned")}</section>`;
         html += `<section class="section call"><div class="section-title">CONTACT PRESCRIBER</div>${renderList(call, "None returned")}</section>`;
         html += `<section class="section emergency"><div class="section-title">EMERGENCY CARE</div>${renderList(emergency, "No specific non-allergic emergency warning identified")}</section>`;
