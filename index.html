@@ -293,9 +293,9 @@
     <section class="intro">
       <div>
         <h2>Look up medications</h2>
-        <p>Enter a brand or generic name. Each column is independent, so you can work through several medications quickly.</p>
+        <p>Tap or Tab through the four cards and enter any medications you need. Press Enter once to look up every filled card together.</p>
       </div>
-      <div class="keyboard-hint"><kbd>Enter</kbd> look up and jump to next field &nbsp; <kbd>Tab</kbd> move between fields</div>
+      <div class="keyboard-hint"><kbd>Enter</kbd> look up all filled cards &nbsp; <kbd>Tab</kbd> move between fields</div>
     </section>
 
     <section class="drug-grid" aria-label="Medication lookup fields">
@@ -402,7 +402,7 @@
       const DEFAULT_MODEL = "gemini-2.5-flash";
       const DEFAULT_PROMPT = `You are a careful US medication-information assistant helping a pharmacist prepare concise, patient-facing counseling. Identify the medication precisely before giving advice. Use the supplied Google Search results when available; prioritize FDA-approved prescribing information, DailyMed, MedlinePlus, and other authoritative US health sources. Do not make up facts or fill gaps with guesses.
 
-Return only one JSON object matching the requested schema. No markdown fences and no prose outside the JSON.
+Return only one JSON object matching the requested schema. No markdown fences and no prose outside the JSON. When multiple medications are supplied, return one separate result for each medication inside the top-level medications array, preserving its slot number and entered name.
 
 Medication identification:
 - Return the generic/active ingredient name. For combination products, name every active ingredient.
@@ -417,7 +417,7 @@ Counseling points:
 - Do not give dosing instructions, change therapy, or make patient-specific recommendations. Do not overstate how common a rare event is.
 - If a warning depends strongly on formulation or route, state that limitation in uncertainty_note.
 
-The output fields are: entered_name (string), generic_name (string), brand_names (array of strings), common_effects (array of strings), call_prescriber (array of strings), emergency_effects (array of strings), uncertainty_note (string). Use empty arrays when there are no well-supported items; never invent content.`;
+Each medication result uses these fields: slot (integer), entered_name (string), generic_name (string), brand_names (array of strings), common_effects (array of strings), call_prescriber (array of strings), emergency_effects (array of strings), uncertainty_note (string). The top-level response is an object with a medications array. Use empty arrays when there are no well-supported items; never invent content.`;
 
       const $ = (id) => document.getElementById(id);
       const inputs = [0, 1, 2, 3].map(i => $("drug" + i));
@@ -523,11 +523,13 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         setSlotState(index, "Complete");
       }
 
-      async function callGemini(name, settings) {
+      async function callGemini(entries, settings) {
         const model = settings.model.trim();
         if (!/^[A-Za-z0-9._-]+$/.test(model)) throw new Error("Model name contains unsupported characters.");
-        const properties = {
-          entered_name: { type: "STRING", description: "The medication name exactly as entered." },
+
+        const medicationProperties = {
+          slot: { type: "INTEGER", description: "The zero-based input card number supplied with this medication. Preserve it exactly." },
+          entered_name: { type: "STRING", description: "The medication name exactly as entered by the user." },
           generic_name: { type: "STRING", description: "Generic name / active ingredient(s), including all ingredients for a combination product." },
           brand_names: { type: "ARRAY", items: { type: "STRING" }, description: "Up to three common US brand names, or an empty array if none is confidently identified." },
           common_effects: { type: "ARRAY", items: { type: "STRING" }, description: "One or two common, mild, patient-noticed effects." },
@@ -535,17 +537,27 @@ The output fields are: entered_name (string), generic_name (string), brand_names
           emergency_effects: { type: "ARRAY", items: { type: "STRING" }, description: "Up to two serious non-allergic warning signs needing emergency care; empty if none are well supported." },
           uncertainty_note: { type: "STRING", description: "Important uncertainty or formulation limitation, otherwise empty." }
         };
+        const medicationSchema = {
+          type: "OBJECT",
+          properties: medicationProperties,
+          required: Object.keys(medicationProperties),
+          propertyOrdering: Object.keys(medicationProperties)
+        };
+        const inputList = entries.map(entry => ({ slot: entry.slot, entered_name: entry.name }));
+        const batchRules = `\n\nIMPORTANT BATCH OUTPUT REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently. Do not merge medications or counseling points.\n- Return exactly one result for every supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include its original zero-based slot and the exact entered_name from the input list. Do not renumber, omit, or reorder the slot identifiers.\n- Preserve the requested counseling fields for every result. If a name is ambiguous, describe that in its own uncertainty_note rather than guessing.\n- Return JSON only.`;
         const body = {
-          systemInstruction: { parts: [{ text: settings.prompt }] },
-          contents: [{ role: "user", parts: [{ text: `Medication entered by the user: ${name}\nCountry context: United States\n\nIdentify the medication and provide concise patient-facing counseling. Prioritize source-grounded, drug-specific information. Return the requested JSON only.` }] }],
+          systemInstruction: { parts: [{ text: settings.prompt + batchRules }] },
+          contents: [{ role: "user", parts: [{ text: `Identify each medication below and provide concise, patient-facing counseling for each one. Country context: United States. Prioritize source-grounded, drug-specific information. Keep each result separate and preserve the slot identifiers exactly.\n\nMEDICATION INPUTS:\n${JSON.stringify(inputList, null, 2)}\n\nReturn one JSON object with a medications array containing exactly one result per input.` }] }],
           generationConfig: {
             temperature: 0.2,
             responseMimeType: "application/json",
             responseJsonSchema: {
               type: "OBJECT",
-              properties,
-              required: Object.keys(properties),
-              propertyOrdering: Object.keys(properties)
+              properties: {
+                medications: { type: "ARRAY", items: medicationSchema, description: "One independent counseling result for every medication input." }
+              },
+              required: ["medications"],
+              propertyOrdering: ["medications"]
             }
           }
         };
@@ -571,57 +583,107 @@ The output fields are: entered_name (string), generic_name (string), brand_names
           throw new Error(`The model returned no text${reason}. Try another model or disable grounding.`);
         }
         const data = parseModelJSON(text);
+        if (!Array.isArray(data?.medications)) throw new Error("The model response did not contain a medications array. Try again or adjust the system prompt.");
         return { data, grounding: candidate?.groundingMetadata || null };
       }
 
-      async function lookup(index, options = {}) {
-        const name = inputs[index].value.trim();
-        if (!name) {
-          setError(index, "Enter a medication name first.");
-          inputs[index].focus();
-          return;
-        }
-        if (busy.has(index)) return;
-        const settings = getSettings();
-        if (!settings.key) {
-          setError(index, "Add your Google AI Studio API key in Settings before looking up medications.");
-          openSettings();
-          return;
-        }
-        busy.add(index);
-        setLoading(index);
-        $("overallStatus").textContent = `Looking up ${name}…`;
-        try {
-          const result = await callGemini(name, settings);
-          renderResult(index, result.data, result.grounding);
-          $("overallStatus").textContent = "Lookup complete. Confirm important counseling in an authoritative drug reference.";
-        } catch (error) {
-          setError(index, error?.message || String(error));
-          $("overallStatus").textContent = "One or more lookups need attention.";
-        } finally {
-          busy.delete(index);
-          document.querySelector(`[data-run="${index}"]`).disabled = false;
-        }
-      }
-
-      async function lookupAll() {
-        const filled = inputs.map((input, i) => input.value.trim() ? i : -1).filter(i => i >= 0);
-        if (!filled.length) {
+      async function lookupMany(indices) {
+        const selected = [...new Set(indices)].filter(i => Number.isInteger(i) && i >= 0 && i < inputs.length && inputs[i].value.trim());
+        if (!selected.length) {
           showToast("Enter at least one medication name.");
           inputs[0].focus();
           return;
         }
-        if (!getSettings().key) {
+        const active = selected.filter(i => !busy.has(i));
+        if (!active.length) return;
+
+        const settings = getSettings();
+        if (!settings.key) {
           $("overallStatus").textContent = "Add an API key in Settings to begin.";
           openSettings();
           return;
         }
+
+        const entries = active.map(slot => ({ slot, name: inputs[slot].value.trim() }));
+        active.forEach(i => {
+          busy.add(i);
+          setLoading(i, active.length > 1 ? "Checking in one combined AI request…" : "Checking medication information…");
+        });
         $("runAll").disabled = true;
+        $("overallStatus").textContent = active.length > 1
+          ? `Sending ${active.length} medications in one request…`
+          : `Looking up ${entries[0].name}…`;
+
         try {
-          await Promise.all(filled.map(i => lookup(i)));
+          const response = await callGemini(entries, settings);
+          const records = response.data.medications;
+          const bySlot = new Map();
+          const claimed = new Set();
+          const activeSlots = new Set(active);
+
+          // Prefer explicit slot identifiers so results always return to the correct card.
+          for (const record of records) {
+            const slot = Number(record?.slot);
+            if (Number.isInteger(slot) && activeSlots.has(slot) && !bySlot.has(slot)) {
+              bySlot.set(slot, record);
+              claimed.add(record);
+            }
+          }
+          // Recover gracefully if a model omits a slot but echoes the exact entered name.
+          for (const entry of entries) {
+            if (bySlot.has(entry.slot)) continue;
+            const match = records.find(record => !claimed.has(record)
+              && String(record?.entered_name || "").trim().toLocaleLowerCase() === entry.name.toLocaleLowerCase());
+            if (match) {
+              bySlot.set(entry.slot, match);
+              claimed.add(match);
+            }
+          }
+          // Last-resort positional mapping is only safe when the response count matches the input count.
+          if (records.length === entries.length) {
+            const remainingEntries = entries.filter(entry => !bySlot.has(entry.slot));
+            const remainingRecords = records.filter(record => !claimed.has(record));
+            remainingEntries.forEach((entry, index) => {
+              if (remainingRecords[index]) bySlot.set(entry.slot, remainingRecords[index]);
+            });
+          }
+
+          let completed = 0;
+          for (const entry of entries) {
+            const record = bySlot.get(entry.slot);
+            if (!record) {
+              setError(entry.slot, "No result was returned for this medication. Try submitting again.");
+              continue;
+            }
+            renderResult(entry.slot, record, response.grounding);
+            completed++;
+          }
+          $("overallStatus").textContent = `${completed} of ${entries.length} medication${entries.length === 1 ? "" : "s"} returned. Confirm important counseling in an authoritative drug reference.`;
+        } catch (error) {
+          const message = error?.message || String(error);
+          active.forEach(i => setError(i, message));
+          $("overallStatus").textContent = "The combined lookup needs attention.";
         } finally {
+          active.forEach(i => {
+            busy.delete(i);
+            document.querySelector(`[data-run="${i}"]`).disabled = false;
+          });
           $("runAll").disabled = false;
         }
+      }
+
+      async function lookup(index) {
+        if (!inputs[index].value.trim()) {
+          setError(index, "Enter a medication name first.");
+          inputs[index].focus();
+          return;
+        }
+        return lookupMany([index]);
+      }
+
+      async function lookupAll() {
+        const filled = inputs.map((input, i) => input.value.trim() ? i : -1).filter(i => i >= 0);
+        return lookupMany(filled);
       }
 
       function openSettings() {
@@ -702,11 +764,11 @@ The output fields are: entered_name (string), generic_name (string), brand_names
       });
 
       document.querySelectorAll("[data-run]").forEach(button => button.addEventListener("click", () => lookup(Number(button.dataset.run))));
-      inputs.forEach((input, index) => input.addEventListener("keydown", event => {
-        if (event.key === "Enter") {
+      inputs.forEach(input => input.addEventListener("keydown", event => {
+        if (event.key === "Enter" && !event.isComposing) {
           event.preventDefault();
-          lookup(index);
-          if (index < inputs.length - 1) inputs[index + 1].focus();
+          // One Enter submits every non-empty medication field in parallel.
+          lookupAll();
         }
       }));
 
