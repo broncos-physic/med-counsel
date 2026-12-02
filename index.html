@@ -115,7 +115,7 @@
       align-items: start;
     }
     .drug-card {
-      min-width: 0; min-height: 420px;
+      min-width: 0; min-height: 0;
       background: var(--surface); border: 1px solid var(--line);
       border-radius: var(--radius); box-shadow: var(--shadow);
       overflow: hidden; display: flex; flex-direction: column;
@@ -163,38 +163,29 @@
       animation: spin .8s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .med-name { font-size: 1.12rem; line-height: 1.2; font-weight: 750; letter-spacing: -.02em; overflow-wrap: anywhere; }
-    .generic-line { margin-top: 4px; color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
-    .drug-class { margin-top: 8px; font-size: .82rem; overflow-wrap: anywhere; }
-    .drug-class .mini-label, .uses .mini-label {
-      display: block; margin-bottom: 3px; color: var(--muted); font-size: .68rem;
-      font-weight: 800; letter-spacing: .055em; text-transform: uppercase;
+    .med-name { font-size: 1.16rem; line-height: 1.18; font-weight: 780; letter-spacing: -.025em; overflow-wrap: anywhere; }
+    .generic-line { margin-top: 3px; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+    .drug-meta {
+      display: grid; gap: 3px; margin-top: 9px; padding: 7px 0;
+      border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+      color: var(--muted); font-size: .73rem; line-height: 1.3;
     }
-    .uses { margin-top: 10px; padding: 9px 10px; border-radius: 8px; background: var(--surface-2); }
-    .uses ul { margin: 0; padding-left: 16px; font-size: .82rem; }
-    .uses li { margin: 3px 0; line-height: 1.3; }
-    .name-meta { margin-top: 8px; color: var(--muted); font-size: .76rem; }
-    .section { margin-top: 15px; }
-    .section-title {
-      display: flex; align-items: center; gap: 7px;
-      font-size: .76rem; text-transform: uppercase; letter-spacing: .055em;
-      font-weight: 800; margin-bottom: 6px;
-    }
-    .section-title::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-    .section.common .section-title { color: var(--common); }
-    .section.call .section-title { color: var(--call); }
-    .section.emergency .section-title { color: var(--urgent); }
-    .section ul { margin: 0; padding-left: 17px; font-size: .86rem; }
-    .section li { padding-left: 1px; margin: 4px 0; line-height: 1.35; }
-    .no-items { color: var(--muted); font-size: .81rem; font-style: italic; }
+    .drug-meta strong { color: var(--fg); font-weight: 700; }
+    .section { margin-top: 7px; padding: 7px 9px; border-radius: 7px; border-left: 3px solid currentColor; }
+    .section-title { font-size: .73rem; font-weight: 800; margin-bottom: 2px; letter-spacing: .01em; }
+    .section.common { color: var(--common); background: color-mix(in srgb, var(--common-bg) 72%, var(--surface)); }
+    .section.call { color: var(--call); background: color-mix(in srgb, var(--call-bg) 72%, var(--surface)); }
+    .section.emergency { color: var(--urgent); background: color-mix(in srgb, var(--urgent-bg) 72%, var(--surface)); }
+    .section ul { margin: 0; padding-left: 16px; color: var(--fg); font-size: .82rem; }
+    .section li { padding-left: 0; margin: 2px 0; line-height: 1.28; }
+    .no-items { color: var(--muted); font-size: .73rem; font-style: normal; }
     .caution-note {
-      margin-top: 14px; padding: 9px 10px; border-radius: 8px;
-      background: var(--surface-2); color: var(--muted); font-size: .77rem;
+      margin-top: 7px; padding: 6px 8px; border-radius: 7px;
+      background: var(--surface-2); color: var(--muted); font-size: .72rem;
     }
-    .sources { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-    .sources summary { color: var(--muted); font-size: .75rem; cursor: pointer; }
-    .source-list { margin: 7px 0 0; padding-left: 16px; font-size: .75rem; }
-    .source-list li { margin: 4px 0; overflow-wrap: anywhere; }
+    .sources { margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: .7rem; line-height: 1.4; }
+    .source-links { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 3px; }
+    .source-links a { overflow-wrap: anywhere; }
     a { color: var(--accent); }
     .search-queries { margin-top: 7px; font-size: .72rem; color: var(--muted); }
     .error-box {
@@ -529,22 +520,23 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         const brandsText = brandNames.length ? brandNames.join(", ") : "No common US brand name confidently identified";
 
         let html = `<div class="med-name">${escapeHTML(brandNames[0] || generic)}</div>`;
-        html += `<div class="generic-line">Generic: <strong>${escapeHTML(generic)}</strong></div>`;
-        html += `<div class="drug-class"><span class="mini-label">Drug class</span><strong>${escapeHTML(drugClass)}</strong></div>`;
-        html += `<div class="uses"><span class="mini-label">Common uses · up to 3</span>${renderList(uses, "No common uses confidently identified.")}</div>`;
-        html += `<div class="name-meta">Brand${brandNames.length === 1 ? "" : "s"}: ${escapeHTML(brandsText)}</div>`;
-        html += `<section class="section common"><div class="section-title">Common · usually mild</div>${renderList(common, "No common patient-noticed effects returned.")}</section>`;
-        html += `<section class="section call"><div class="section-title">Call the prescriber</div>${renderList(call, "No specific call-the-prescriber effect returned.")}</section>`;
-        html += `<section class="section emergency"><div class="section-title">Emergency care</div>${renderList(emergency, "No specific non-allergic emergency warning returned. This is not a guarantee that serious risks are absent.")}</section>`;
+        html += `<div class="generic-line">${brandNames.length ? `Generic: <strong>${escapeHTML(generic)}</strong>` : "Generic / active ingredient"}</div>`;
+        html += `<div class="drug-meta">`;
+        html += `<div><strong>Class</strong> · ${escapeHTML(drugClass)}</div>`;
+        html += `<div><strong>Uses</strong> · ${escapeHTML(uses.length ? uses.join(" · ") : "Not confidently identified")}</div>`;
+        html += `<div><strong>Brands</strong> · ${escapeHTML(brandsText)}</div>`;
+        html += `</div>`;
+        html += `<section class="section common"><div class="section-title">COMMON · usually mild</div>${renderList(common, "None returned")}</section>`;
+        html += `<section class="section call"><div class="section-title">CONTACT PRESCRIBER</div>${renderList(call, "None returned")}</section>`;
+        html += `<section class="section emergency"><div class="section-title">EMERGENCY CARE</div>${renderList(emergency, "No specific non-allergic emergency warning identified")}</section>`;
         if (uncertainty) html += `<div class="caution-note">${escapeHTML(uncertainty)}</div>`;
-        if (sources.length || queries.length) {
-          html += `<details class="sources"><summary>Sources and search details${sources.length ? ` · ${sources.length}` : ""}</summary>`;
-          if (sources.length) html += `<ul class="source-list">${sources.slice(0, 6).map(s => `<li><a href="${escapeHTML(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.title)}</a></li>`).join("")}</ul>`;
+        if (sources.length || queries.length || retrievalStatus) {
+          html += `<div class="sources"><strong>Sources</strong>`;
+          if (sources.length) html += `<div class="source-links">${sources.slice(0, 4).map(s => `<a href="${escapeHTML(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.title)}</a>`).join("")}</div>`;
           if (queries.length) html += `<div class="search-queries">Google searches: ${queries.map(escapeHTML).join(" · ")}</div>`;
           if (retrievalStatus) html += `<div class="search-queries">Free-source lookup: ${escapeHTML(retrievalStatus)}</div>`;
-          html += `</details>`;
         } else if (getSettings().grounding || getSettings().freeSources) {
-          html += `<div class="caution-note">${escapeHTML(retrievalStatus || "No source links were returned. Verify the information against an authoritative reference.")}</div>`;
+          html += `<div class="caution-note">${escapeHTML("No source links were returned. Verify the information against an authoritative reference.")}</div>`;
         }
         $("result" + index).innerHTML = html;
         setSlotState(index, "Complete");
