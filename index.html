@@ -241,8 +241,8 @@
     .setting input:focus, .setting textarea:focus { border-color: var(--accent); }
     .setting textarea { min-height: 245px; resize: vertical; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
     .setting-hint { color: var(--muted); font-size: .75rem; margin-top: 5px; }
-    .check-line { display: flex; align-items: flex-start; gap: 8px; font-size: .83rem; }
-    .check-line input { margin-top: 3px; }
+    .setting label.check-line { display: flex; align-items: flex-start; gap: 9px; margin: 0; font-size: .83rem; font-weight: 650; cursor: pointer; }
+    .setting .check-line input { width: auto; flex: none; margin: 3px 0 0; }
     .dialog-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 15px; }
     .dialog-actions .right { display: flex; gap: 8px; }
     .link-button { color: var(--accent); font-size: .8rem; text-decoration: none; }
@@ -379,8 +379,12 @@
         <div class="setting-hint">Default: gemini-3.5-flash-lite. Model availability, free-tier access, rate limits, and billing are controlled by Google and may change.</div>
       </div>
       <div class="setting">
+        <label class="check-line"><input id="useFreeSources" type="checkbox"> <span>Use free medication sources (RxNorm + FDA labels)</span></label>
+        <div class="setting-hint">Default on. Looks up medication-name matches in the US National Library of Medicine's RxNorm and retrieves relevant public FDA drug-label sections from openFDA. Retrieved evidence and source links are sent with the Gemini request. A missing match or failed lookup is shown as unavailable, not treated as proof that no warning exists.</div>
+      </div>
+      <div class="setting">
         <label class="check-line"><input id="useGrounding" type="checkbox"> <span>Use Google Search grounding and show source links when available</span></label>
-        <div class="setting-hint">Optional. When enabled, Google Search grounding may provide current source links; availability and usage limits depend on Google's API terms.</div>
+        <div class="setting-hint">Optional. This is separate from the free medication-source lookup above; availability and usage limits depend on Google's API terms.</div>
       </div>
       <div class="setting">
         <label for="systemPrompt">System prompt</label>
@@ -404,7 +408,8 @@
         key: "medc_gemini_key",
         model: "medc_gemini_model",
         prompt: "medc_system_prompt",
-        grounding: "medc_google_grounding"
+        grounding: "medc_google_grounding",
+        freeSources: "medc_free_sources"
       };
 
       const DEFAULT_MODEL = "gemini-3.5-flash-lite";
@@ -448,7 +453,8 @@ The output fields are: entered_name (string), generic_name (string), brand_names
             // Replace the previous built-in prompt, while retaining genuinely customized prompts.
             return !saved || saved.includes("Keep each bullet brief (ideally under 18 words)") ? DEFAULT_PROMPT : saved;
           })(),
-          grounding: store.get(STORAGE.grounding) === "1"
+          grounding: store.get(STORAGE.grounding) === "1",
+          freeSources: store.get(STORAGE.freeSources) !== "0"
         };
       }
 
@@ -499,7 +505,7 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         return `<ul>${items.map(item => `<li>${escapeHTML(item)}</li>`).join("")}</ul>`;
       }
 
-      function renderResult(index, data, grounding) {
+      function renderResult(index, data, grounding, retrievedSources = [], retrievalStatus = "") {
         const brandNames = normaliseList(data.brand_names, 3);
         const generic = String(data.generic_name || "Not confidently identified").trim();
         const drugClass = String(data.drug_class || "Not confidently identified").trim();
@@ -510,8 +516,8 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         const emergency = normaliseList(data.emergency_effects, 2, item => !/\banaphylaxis\b|severe allergic reaction/i.test(item));
         const uncertainty = String(data.uncertainty_note || "").trim();
         const sourceChunks = Array.isArray(grounding?.groundingChunks) ? grounding.groundingChunks : [];
-        const sources = [];
-        const seen = new Set();
+        const sources = [...(Array.isArray(retrievedSources) ? retrievedSources : [])];
+        const seen = new Set(sources.map(source => source.uri));
         for (const chunk of sourceChunks) {
           const web = chunk && chunk.web;
           if (web && web.uri && !seen.has(web.uri)) {
@@ -535,15 +541,105 @@ The output fields are: entered_name (string), generic_name (string), brand_names
           html += `<details class="sources"><summary>Sources and search details${sources.length ? ` · ${sources.length}` : ""}</summary>`;
           if (sources.length) html += `<ul class="source-list">${sources.slice(0, 6).map(s => `<li><a href="${escapeHTML(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHTML(s.title)}</a></li>`).join("")}</ul>`;
           if (queries.length) html += `<div class="search-queries">Google searches: ${queries.map(escapeHTML).join(" · ")}</div>`;
+          if (retrievalStatus) html += `<div class="search-queries">Free-source lookup: ${escapeHTML(retrievalStatus)}</div>`;
           html += `</details>`;
-        } else if (getSettings().grounding) {
-          html += `<div class="caution-note">No source links were returned for this answer. Verify the information against an authoritative reference.</div>`;
+        } else if (getSettings().grounding || getSettings().freeSources) {
+          html += `<div class="caution-note">${escapeHTML(retrievalStatus || "No source links were returned. Verify the information against an authoritative reference.")}</div>`;
         }
         $("result" + index).innerHTML = html;
         setSlotState(index, "Complete");
       }
 
-      async function callGemini(entries, settings) {
+      function clipText(value, max = 2400) {
+        const text = Array.isArray(value) ? value.join("\n") : String(value || "");
+        return text.length > max ? text.slice(0, max) + "… [truncated]" : text;
+      }
+
+      async function fetchJSON(url, label) {
+        const response = await fetch(url, { method: "GET", headers: { "Accept": "application/json" } });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const error = new Error(`${label}: ${payload?.error?.message || response.status + " " + response.statusText}`);
+          error.status = response.status;
+          throw error;
+        }
+        return payload;
+      }
+
+      async function retrieveMedicationEvidence(name) {
+        const result = { entered_name: name, rxnorm_matches: [], fda_labels: [], sources: [], status: [] };
+        const term = String(name || "").trim();
+        const encodedTerm = encodeURIComponent(term);
+        const rxUrl = `https://rxnav.nlm.nih.gov/REST/approximateTerm.json?term=${encodedTerm}&maxEntries=5`;
+        const escapedTerm = term.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+        const fdaQuery = `openfda.generic_name:"${escapedTerm}" OR openfda.brand_name:"${escapedTerm}"`;
+        const fdaUrl = `https://api.fda.gov/drug/label.json?${new URLSearchParams({ search: fdaQuery, limit: "3" }).toString()}`;
+
+        const tasks = await Promise.allSettled([
+          fetchJSON(rxUrl, "RxNorm lookup"),
+          fetchJSON(fdaUrl, "FDA label lookup")
+        ]);
+
+        if (tasks[0].status === "fulfilled") {
+          const candidates = tasks[0].value?.approximateGroup?.candidate || [];
+          result.rxnorm_matches = candidates.slice(0, 5).map(item => ({
+            rxcui: item.rxcui || "",
+            name: item.name || "",
+            score: item.score || "",
+            tty: item.tty || ""
+          }));
+          if (result.rxnorm_matches.length) {
+            result.sources.push({ title: `RxNorm name matches for ${term}`, uri: rxUrl });
+            result.status.push(`RxNorm: ${result.rxnorm_matches.length} possible name match(es)`);
+          } else result.status.push("RxNorm: no match returned");
+        } else {
+          result.status.push("RxNorm lookup unavailable");
+        }
+
+        if (tasks[1].status === "fulfilled") {
+          const records = tasks[1].value?.results || [];
+          result.fda_labels = records.slice(0, 3).map(record => {
+            const openfda = record.openfda || {};
+            const sections = {};
+            for (const field of ["active_ingredient", "indications_and_usage", "adverse_reactions", "warnings", "warnings_and_cautions", "boxed_warning", "contraindications", "precautions"]) {
+              if (record[field]) {
+                const maxLength = field === "indications_and_usage" ? 1300 : (field === "adverse_reactions" || field === "warnings" || field === "warnings_and_cautions" || field === "boxed_warning") ? 1050 : 650;
+                sections[field] = clipText(record[field], maxLength);
+              }
+            }
+            const splSetId = Array.isArray(openfda.spl_set_id) ? openfda.spl_set_id[0] : "";
+            const generic = Array.isArray(openfda.generic_name) ? openfda.generic_name[0] : "";
+            const brand = Array.isArray(openfda.brand_name) ? openfda.brand_name[0] : "";
+            const route = Array.isArray(openfda.route) ? openfda.route.join(", ") : "";
+            const dosageForm = Array.isArray(openfda.dosage_form) ? openfda.dosage_form.join(", ") : "";
+            const labelSource = splSetId ? `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${encodeURIComponent(splSetId)}` : fdaUrl;
+            result.sources.push({ title: `FDA label: ${brand || generic || "drug product"}${dosageForm ? ` (${dosageForm})` : ""}`, uri: labelSource });
+            return {
+              generic_name: generic,
+              brand_name: brand,
+              dosage_form: dosageForm,
+              route,
+              pharmacologic_class: [openfda.pharm_class_epc, openfda.pharm_class_moa].flat().filter(Boolean).join("; "),
+              spl_set_id: splSetId,
+              effective_time: record.effective_time || "",
+              sections
+            };
+          });
+          result.status.push(records.length ? `FDA labels: ${result.fda_labels.length} record(s)` : "FDA: no matching label record returned");
+          if (records.length && !result.sources.some(source => source.uri === fdaUrl)) {
+            result.sources.push({ title: `openFDA label search for ${term}`, uri: fdaUrl });
+          }
+        } else {
+          if (tasks[1].reason?.status === 404) result.status.push("FDA: no matching label record returned");
+          else result.status.push("FDA label lookup unavailable");
+        }
+
+        result.sources = result.sources.filter((source, index, all) => source.uri && all.findIndex(other => other.uri === source.uri) === index);
+        result.status_text = result.status.join("; ");
+        return result;
+      }
+
+      async function callGemini(entries, settings, evidenceBySlot = new Map()) {
         const model = settings.model.trim();
         if (!/^[A-Za-z0-9._-]+$/.test(model)) throw new Error("Model name contains unsupported characters.");
 
@@ -569,7 +665,7 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         const batchRules = `\n\nPAGE OUTPUT COMPATIBILITY AND BATCH REQUIREMENTS:\n- The user may provide several medications in one request. Analyze EACH medication independently; never merge medications or counseling points.\n- Return exactly one result per supplied input in a top-level JSON object shaped as {"medications":[...]}.\n- Each result must include slot (the original zero-based input card number) and entered_name (exactly as entered). Preserve slot numbers exactly so results map to the correct cards.\n- Also include drug_class: the recognized pharmacologic or therapeutic class, specific and concise.\n- Also include common_uses: an array of no more than 3 common, established US uses, phrased in plain English. Do not pad with speculative or uncommon off-label uses.\n- Include all counseling fields specified above for each medication. If a name is ambiguous, explain that medication's uncertainty rather than guessing.\n- Keep the requested output fields and add the page compatibility fields; return valid JSON only.`;
         const body = {
           systemInstruction: { parts: [{ text: settings.prompt + batchRules }] },
-          contents: [{ role: "user", parts: [{ text: `Identify each medication below. For each, give its drug class and up to three common uses, plus concise, patient-facing counseling. Country context: United States. Prioritize source-grounded, drug-specific information. Keep each result separate and preserve the slot identifiers exactly.\n\nMEDICATION INPUTS:\n${JSON.stringify(inputList, null, 2)}\n\nReturn one JSON object with a medications array containing exactly one result per input.` }] }],
+          contents: [{ role: "user", parts: [{ text: `Identify each medication below. For each, give its drug class and up to three common uses, plus concise, patient-facing counseling. Country context: United States. Keep each result separate and preserve the slot identifiers exactly.\n\n${settings.freeSources ? "FREE SOURCE EVIDENCE RULES: The attached RxNorm and FDA label retrieval is source material, not proof of an exact product match. Compare the entered name with the returned names, ingredients, dosage forms, and routes. Do not silently choose among materially different candidates. Prefer label-supported facts; use empty arrays when a requested warning/effect is not supported by the retrieved label evidence. Distinguish unavailable/failed retrieval from no label result. The FDA label records may represent a different formulation or an older/currently unmarketed product; state relevant limitations in uncertainty_note. Do not invent sources or imply that an API lookup succeeded if its status says unavailable.\n\n" : ""}MEDICATION INPUTS AND RETRIEVED EVIDENCE:\n${JSON.stringify(inputList.map(item => ({ ...item, ...(settings.freeSources ? { source_evidence: evidenceBySlot.get(item.slot) || { status_text: "Source retrieval was not available." } } : {}) })), null, 2)}\n\nReturn one JSON object with a medications array containing exactly one result per input.` }] }],
           generationConfig: {
             temperature: 0.2,
             responseMimeType: "application/json",
@@ -629,7 +725,7 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         const entries = active.map(slot => ({ slot, name: inputs[slot].value.trim() }));
         active.forEach(i => {
           busy.add(i);
-          setLoading(i, active.length > 1 ? "Checking in one combined AI request…" : "Checking medication information…");
+          setLoading(i, settings.freeSources ? "Checking RxNorm and FDA labels…" : (active.length > 1 ? "Checking in one combined AI request…" : "Checking medication information…"));
         });
         $("runAll").disabled = true;
         $("overallStatus").textContent = active.length > 1
@@ -637,7 +733,12 @@ The output fields are: entered_name (string), generic_name (string), brand_names
           : `Looking up ${entries[0].name}…`;
 
         try {
-          const response = await callGemini(entries, settings);
+          const evidenceBySlot = new Map();
+          if (settings.freeSources) {
+            const retrieved = await Promise.all(entries.map(async entry => [entry.slot, await retrieveMedicationEvidence(entry.name)]));
+            retrieved.forEach(([slot, evidence]) => evidenceBySlot.set(slot, evidence));
+          }
+          const response = await callGemini(entries, settings, evidenceBySlot);
           const records = response.data.medications;
           const bySlot = new Map();
           const claimed = new Set();
@@ -677,7 +778,8 @@ The output fields are: entered_name (string), generic_name (string), brand_names
               setError(entry.slot, "No result was returned for this medication. Try submitting again.");
               continue;
             }
-            renderResult(entry.slot, record, response.grounding);
+            const evidence = evidenceBySlot.get(entry.slot);
+            renderResult(entry.slot, record, response.grounding, evidence?.sources || [], evidence?.status_text || "");
             completed++;
           }
           $("overallStatus").textContent = `${completed} of ${entries.length} medication${entries.length === 1 ? "" : "s"} returned. Confirm important counseling in an authoritative drug reference.`;
@@ -714,6 +816,7 @@ The output fields are: entered_name (string), generic_name (string), brand_names
         $("modelName").value = settings.model;
         $("systemPrompt").value = settings.prompt;
         $("useGrounding").checked = settings.grounding;
+        $("useFreeSources").checked = settings.freeSources;
         $("settingsStatus").textContent = "";
         $("settingsDialog").showModal();
         if (!settings.key) $("apiKey").focus();
@@ -729,7 +832,8 @@ The output fields are: entered_name (string), generic_name (string), brand_names
           store.set(STORAGE.key, $("apiKey").value.trim()),
           store.set(STORAGE.model, model),
           store.set(STORAGE.prompt, $("systemPrompt").value.trim() || DEFAULT_PROMPT),
-          store.set(STORAGE.grounding, $("useGrounding").checked ? "1" : "0")
+          store.set(STORAGE.grounding, $("useGrounding").checked ? "1" : "0"),
+          store.set(STORAGE.freeSources, $("useFreeSources").checked ? "1" : "0")
         ].every(Boolean);
         if (!ok) {
           $("settingsStatus").textContent = "The browser blocked local storage. Check browser privacy settings.";
